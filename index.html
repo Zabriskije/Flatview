@@ -14,75 +14,155 @@
     --acc:   #5ad1c4;
   }
 
-  * { box-sizing: border-box; margin: 0; padding: 0; }
+  * {
+    box-sizing: border-box;
+    padding: 0;
+    margin: 0;
+  }
 
-  html, body {
+  html,
+  body {
     height: 100%;
     background: var(--bg);
     color: var(--fg);
     font: 13px/1.4 -apple-system, system-ui, "Segoe UI", sans-serif;
     overflow: hidden;
+    cursor: default;
   }
 
-  #stage  { position: fixed; inset: 0; }
-  canvas  { display: block; width: 100%; height: 100%; cursor: default; }
+  #stage {
+    position: fixed;
+    inset: 0;
+  }
+  canvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+  }
 
   #empty {
-    position: absolute; inset: 0;
-    display: flex; align-items: center; justify-content: center;
-    color: var(--mut); text-align: center;
-    pointer-events: none; padding: 24px;
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--mut);
+    text-align: center;
+    pointer-events: none;
+    padding: 24px;
   }
-  #empty span { max-width: 360px; }
+  #empty span {
+    max-width: 360px;
+  }
 
   /* Bottom control bar */
   #bar {
-    position: fixed; left: 0; right: 0; bottom: 0;
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
     background: linear-gradient(transparent, rgba(10,11,13,.92) 28%);
     padding: 34px 16px 14px;
-    display: flex; flex-direction: column; gap: 9px;
-    opacity: 0; transition: opacity .25s;
+    display: flex;
+    flex-direction: column;
+    gap: 9px;
+    opacity: 0;
+    transition: opacity .25s;
   }
-  #stage:hover #bar, #bar:focus-within, #bar.show { opacity: 1; }
+  #stage:hover #bar,
+  #bar:focus-within,
+  #bar.show {
+    opacity: 1;
+  }
 
-  #seekrow { display: flex; align-items: center; gap: 10px; }
+  #seekrow {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
   #time {
-    color: var(--mut); font-variant-numeric: tabular-nums;
-    min-width: 96px; text-align: right;
+    color: var(--mut);
+    font-variant-numeric: tabular-nums;
+    min-width: 96px;
+    text-align: right;
   }
 
-  #ctrls  { display: flex; align-items: center; gap: 8px; }
-  .side   { flex: 1; display: flex; align-items: center; gap: 8px; }
-  .left   { justify-content: flex-start; }
-  .right  { justify-content: flex-end; }
-  .center { flex: 0 0 auto; }
+  #ctrls  {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .side   { flex: 1;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .left   {
+    justify-content: flex-start;
+  }
+  .right  {
+    justify-content: flex-end;
+  }
+  .center {
+    flex: 0 0 auto;
+  }
 
   button, select {
-    background: var(--panel); color: var(--fg);
-    border: 1px solid var(--line); border-radius: 8px;
-    padding: 7px 11px; font: inherit; cursor: pointer;
+    background: var(--panel);
+    color: var(--fg);
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    padding: 7px 11px;
+    font: inherit;
   }
-  button:hover, select:hover { border-color: #3a3e48; }
-  button:active { transform: translateY(1px); }
+  button:hover,
+  select:hover {
+    border-color: #3a3e48;
+  }
+  button:active {
+    transform: translateY(1px);
+  }
 
-  #play { min-width: 46px; font-size: 15px; }
+  #play {
+    min-width: 46px;
+    font-size: 15px;
+  }
 
   input[type=range] {
-    -webkit-appearance: none; appearance: none;
-    height: 4px; border-radius: 4px; background: #3a3e48; outline: none;
+    -webkit-appearance: none;
+    appearance: none;
+    height: 4px;
+    border-radius: 4px;
+    background: #3a3e48;
+    outline: none;
   }
   input[type=range]::-webkit-slider-thumb {
     -webkit-appearance: none;
-    width: 14px; height: 14px; border-radius: 50%;
-    background: var(--acc); cursor: pointer;
+    width: 14px;
+    height: 14px;
+    border-radius: 50%;
+    background: var(--acc);
   }
-  #seek { flex: 1; }
-  #vol  { width: 90px; }
+  #seek {
+    flex: 1;
+  }
+  #vol  {
+    width: 90px;
+  }
 
-  .grp { display: flex; align-items: center; gap: 6px; color: var(--mut); }
+  .grp {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    color: var(--mut);
+  }
+
   label.chk {
-    display: flex; align-items: center; gap: 5px;
-    color: var(--mut); cursor: pointer; user-select: none;
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    color: var(--mut);
+    user-select: none;
   }
 </style>
 </head>
@@ -167,17 +247,20 @@ void main() {
   vec3  d  = vec3(r1.x * cy + r1.z * sy, r1.y, -r1.x * sy + r1.z * cy);
 
   vec2 uv;
-  float edge = 1.0;                  // 1 = show frame, 0 = black; feathered at borders
+  bool valid = true;
+  float rim = 1.0;                  // fisheye edge coverage: feathered ~1px, black beyond
 
   if (uProj == 0) {                 // equidistant fisheye 180, side-by-side
+    if (d.z <= 0.0) valid = false;
     float theta = acos(clamp(d.z, -1.0, 1.0));
     float r     = theta / (PI * 0.5);
-    edge = 1.0 - smoothstep(2.0 - fwidth(r), 2.0, r);   // soft circular rim (~1px)
+    rim = 1.0 - smoothstep(1.0 - fwidth(r), 1.0, r);   // antialias only the rim
+    if (r > 1.0) valid = false;
     float phi = atan(d.y, d.x);
     uv = vec2((0.5 + 0.5 * r * cos(phi)) * 0.5, 0.5 + 0.5 * r * sin(phi));
 
   } else if (uProj == 1) {          // half-equirectangular 180, side-by-side
-    edge = smoothstep(0.0, fwidth(d.z), d.z);           // soft fade past the 180 edge
+    if (d.z <= 0.0) valid = false;
     float lon = atan(d.x, d.z);
     float lat = asin(clamp(d.y, -1.0, 1.0));
     uv = vec2(((lon + PI * 0.5) / PI) * 0.5, (lat + PI * 0.5) / PI);
@@ -191,8 +274,9 @@ void main() {
   if (uFlipX > 0.5) uv.x = (uProj == 2) ? (1.0 - uv.x) : (0.5 - uv.x);
   if (uProj != 2 && uEye > 0.5) uv.x += 0.5;
 
+  if (!valid) { frag = vec4(0.0, 0.0, 0.0, 1.0); return; }
   uv.y = 1.0 - uv.y;                // compensate for no UNPACK_FLIP_Y on upload
-  frag = vec4(texture(uTex, uv).rgb * edge, 1.0);
+  frag = vec4(texture(uTex, uv).rgb * rim, 1.0);
 }`;
 
 // ---------------------------------------------------------------------------
@@ -342,7 +426,7 @@ const file    = document.getElementById('file');
 const playBtn = document.getElementById('play');
 const seek    = document.getElementById('seek');
 const timeEl  = document.getElementById('time');
-const vol      = document.getElementById('vol');
+const vol     = document.getElementById('vol');
 const emptyEl = document.getElementById('empty');
 
 function togglePlay() { vid.paused ? vid.play() : vid.pause(); }
