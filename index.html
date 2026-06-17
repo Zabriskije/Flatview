@@ -356,6 +356,10 @@
       <span>Mirror</span>
       <input id="flip" type="checkbox">
     </div>
+    <div class="set-row check">
+      <span>Autoplay</span>
+      <input id="autoplay" type="checkbox">
+    </div>
   </div>
 </div>
 
@@ -489,7 +493,7 @@ const HFOV_DEF = 120 * Math.PI / 180;   // default / recenter zoom
 const HFOV_MAX = 160 * Math.PI / 180;   // most zoomed out (wide pull-back)
 
 let yaw = 0, pitch = 0, hfov = HFOV_DEF;
-let proj = 0, eye = 0, flip = 0;
+let proj = 0, eye = 0, flip = 0, autoplay = 0;
 let haveFrame = false, loaded = false;
 
 const vid = document.getElementById('vid');
@@ -592,8 +596,10 @@ function togglePlay() {
 }
 
 // Load a freshly chosen file, whether picked or dropped. Always starts from a
-// clean slate: the previous clip is discarded and the new one waits, paused,
-// for the user to click play -- exactly as if it were the first video opened.
+// clean slate: the previous clip is discarded, the timeline resets to zero, and
+// the new clip's first frame is shown immediately. It then either autoplays or
+// waits paused, depending on the Autoplay toggle -- so loading a new video never
+// leaves the previous (paused) frame and stale timeline on screen.
 let curURL = null;
 function loadFile(f) {
   if (!f || !f.type.startsWith('video/')) return;
@@ -604,6 +610,13 @@ function loadFile(f) {
   haveFrame = false; loaded = true;
   document.body.classList.remove('no-video');
   document.body.classList.add('loaded');
+  // Reset the timeline UI right away; without this the seek bar and time text
+  // keep showing the previous clip's position until the new one's first
+  // timeupdate fires.
+  seek.value = 0;
+  seek.style.setProperty('--p', 0);
+  timeEl.textContent = '0:00 / 0:00';
+  vid.autoplay = !!autoplay;   // honored once the new clip can play
   vid.src = curURL;
   vid.load();
   wakeUI();
@@ -630,6 +643,16 @@ window.addEventListener('drop', e => {
 playBtn.addEventListener('click', togglePlay);
 vid.addEventListener('play',  () => { playBtn.classList.add('playing');  wakeUI(); });
 vid.addEventListener('pause', () => { playBtn.classList.remove('playing'); wakeUI(); });
+
+// A paused, freshly loaded clip can stall at HAVE_METADATA: the browser never
+// decodes a frame until a play or a seek, so the render loop (readyState >= 2)
+// leaves the canvas blank. Nudge a tiny seek to force the first frame to decode
+// so the new video is visible immediately, even while paused.
+vid.addEventListener('loadedmetadata', () => {
+  if (vid.paused && vid.currentTime === 0) {
+    try { vid.currentTime = Math.min(0.0001, vid.duration || 0.0001); } catch (e) {}
+  }
+});
 
 function syncVolIcon() { muteBtn.classList.toggle('muted', vid.muted || vid.volume === 0); }
 vol.addEventListener('input', () => {
@@ -664,6 +687,10 @@ document.getElementById('recenter').addEventListener('click', recenter);
 document.getElementById('proj').addEventListener('change', e => proj = parseInt(e.target.value));
 document.getElementById('eye').addEventListener('change',  e => eye  = parseInt(e.target.value));
 document.getElementById('flip').addEventListener('change', e => flip = e.target.checked ? 1 : 0);
+document.getElementById('autoplay').addEventListener('change', e => {
+  autoplay = e.target.checked ? 1 : 0;
+  vid.autoplay = !!autoplay;
+});
 
 // Fullscreen
 function toggleFullscreen() {
