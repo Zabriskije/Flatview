@@ -616,9 +616,18 @@ function loadFile(f) {
   seek.value = 0;
   seek.style.setProperty('--p', 0);
   timeEl.textContent = '0:00 / 0:00';
-  vid.autoplay = !!autoplay;   // honored once the new clip can play
   vid.src = curURL;
   vid.load();
+  // Autoplay: call play() explicitly rather than relying on the `autoplay`
+  // attribute. The load is driven by a user gesture (file pick / drop), so this
+  // satisfies the browser autoplay policy even for clips with audio. If the
+  // browser still refuses, retry muted, then fall back to the paused first frame.
+  if (autoplay) {
+    vid.play().catch(() => {
+      vid.muted = true; syncVolIcon();
+      vid.play().catch(() => {});
+    });
+  }
   wakeUI();
 }
 
@@ -649,7 +658,7 @@ vid.addEventListener('pause', () => { playBtn.classList.remove('playing'); wakeU
 // leaves the canvas blank. Nudge a tiny seek to force the first frame to decode
 // so the new video is visible immediately, even while paused.
 vid.addEventListener('loadedmetadata', () => {
-  if (vid.paused && vid.currentTime === 0) {
+  if (!autoplay && vid.paused && vid.currentTime === 0) {
     try { vid.currentTime = Math.min(0.0001, vid.duration || 0.0001); } catch (e) {}
   }
 });
@@ -687,10 +696,7 @@ document.getElementById('recenter').addEventListener('click', recenter);
 document.getElementById('proj').addEventListener('change', e => proj = parseInt(e.target.value));
 document.getElementById('eye').addEventListener('change',  e => eye  = parseInt(e.target.value));
 document.getElementById('flip').addEventListener('change', e => flip = e.target.checked ? 1 : 0);
-document.getElementById('autoplay').addEventListener('change', e => {
-  autoplay = e.target.checked ? 1 : 0;
-  vid.autoplay = !!autoplay;
-});
+document.getElementById('autoplay').addEventListener('change', e => autoplay = e.target.checked ? 1 : 0);
 
 // Fullscreen
 function toggleFullscreen() {
