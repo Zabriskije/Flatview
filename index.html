@@ -10,12 +10,13 @@
     color-scheme: dark;
     --bg:    #0a0a0a;
     --fg:    #e4e4e4;               /* Icons */
-    --dim:   rgba(255,255,255,.62); /* Text */
-    --mut:   rgba(255,255,255,.62); /* Timer */
+    --dim:   #a2a2a2;               /* Text */
+    --mut:   #a2a2a2;               /* Timer */
     --track: rgba(255,255,255,.22); /* Seek */
     --line:  rgba(255,255,255,.12); /* Borders */
     --fill:  rgba(255,255,255,.08); /* Select */
-    --acc:   #8f5028;               /* Accent */
+    --off:   #404040;               /* Inactive */
+    --acc:   #a4a4a4;               /* Accent */
 
     /* Floating control bar look */
     --bar-bg:   rgba(18,18,20,.56);
@@ -59,6 +60,9 @@
   #empty span { max-width: 360px; }
   body.loaded #empty { display: none; }
 
+  /* Show the copy (+) cursor only while a file is being dragged over */
+  body.drop, body.drop * { cursor: copy !important; }
+
   /* Floating control bar */
   #bar {
     position: fixed;
@@ -88,6 +92,28 @@
     transform: none;
     pointer-events: auto;
   }
+
+  /* Before a video is loaded only Open works.
+     Everything else is dimmed to --off and inert. */
+  body.no-video #play,
+  body.no-video #mute,
+  body.no-video #recenter,
+  body.no-video #fs,
+  body.no-video #gear,
+  body.no-video #time { color: var(--off); }
+
+  body.no-video #seek::-webkit-slider-thumb,
+  body.no-video #vol::-webkit-slider-thumb { background: var(--off); }
+  body.no-video #seek::-moz-range-thumb,
+  body.no-video #vol::-moz-range-thumb     { background: var(--off); }
+  body.no-video #vol { background: var(--track); }
+
+  body.no-video #play,
+  body.no-video #seek,
+  body.no-video #volwrap,
+  body.no-video #recenter,
+  body.no-video #fs,
+  body.no-video #gear { pointer-events: none; }
 
   /* Icon buttons */
   .ic {
@@ -155,12 +181,12 @@
     background: var(--fg);
   }
 
-  #seek {
-    flex: 1 1 auto;
+  #seek, #vol {
     background: linear-gradient(90deg,
       var(--acc) calc(var(--p, 0) * 1%),
       var(--track) calc(var(--p, 0) * 1%));
   }
+  #seek { flex: 1 1 auto; }
 
   #time {
     flex: 0 0 auto;
@@ -210,7 +236,7 @@
     padding: 8px 10px;
     border-radius: 8px;
   }
-  .set-row > span { color: var(--dim); }
+  .set-row > span { color: var(--fg); }
 
   .set-row select {
     appearance: none;
@@ -253,7 +279,7 @@
 
   <div id="empty">
     <span>
-      Click anywhere to choose a VR180 / SBS video.<br>
+      Drop a VR180 / SBS video here, or open one from the bar.<br>
       Drag to look around, scroll to zoom.
     </span>
   </div>
@@ -273,7 +299,7 @@
         <svg class="i-vol" viewBox="0 0 24 24" fill="currentColor"><path d="M15 4.25c0-1.079-1.274-1.65-2.08-.934L8.427 7.309a.75.75 0 0 1-.498.19H4.25A2.25 2.25 0 0 0 2 9.749v4.497a2.25 2.25 0 0 0 2.25 2.25h3.68a.75.75 0 0 1 .498.19l4.491 3.994c.806.716 2.081.144 2.081-.934V4.25zm3.992 1.647a.75.75 0 0 1 1.049.157A9.959 9.959 0 0 1 22 12a9.96 9.96 0 0 1-1.96 5.946a.75.75 0 0 1-1.205-.892A8.459 8.459 0 0 0 20.5 12a8.459 8.459 0 0 0-1.665-5.054a.75.75 0 0 1 .157-1.049zM17.143 8.37a.75.75 0 0 1 1.017.303c.536.99.84 2.125.84 3.328a6.973 6.973 0 0 1-.84 3.328a.75.75 0 0 1-1.32-.714c.42-.777.66-1.666.66-2.614s-.24-1.837-.66-2.614a.75.75 0 0 1 .303-1.017z"/></svg>
         <svg class="i-mute" viewBox="0 0 24 24" fill="currentColor"><path d="M3.28 2.22a.75.75 0 1 0-1.06 1.06L6.438 7.5H4.25A2.25 2.25 0 0 0 2 9.749v4.497a2.25 2.25 0 0 0 2.25 2.25h3.68a.75.75 0 0 1 .498.19l4.491 3.994c.806.716 2.081.144 2.081-.934V16.06l5.72 5.72a.75.75 0 0 0 1.06-1.061zm13.861 11.74l1.138 1.137A7 7 0 0 0 19 12a7 7 0 0 0-.84-3.328a.75.75 0 0 0-1.32.714c.42.777.66 1.666.66 2.614c0 .691-.127 1.351-.359 1.96m2.247 2.246l1.093 1.094A9.96 9.96 0 0 0 22 12a9.96 9.96 0 0 0-1.96-5.946a.75.75 0 0 0-1.205.892A8.46 8.46 0 0 1 20.5 12a8.46 8.46 0 0 1-1.112 4.206M9.52 6.338l5.48 5.48V4.25c0-1.079-1.274-1.65-2.08-.934z"/></svg>
       </button>
-      <input id="vol" class="range" type="range" min="0" max="1" step="0.01" value="1">
+      <input id="vol" class="range" type="range" min="0" max="1" step="0.01" value="1" style="--p:100">
     </div>
 
     <div class="ic-group">
@@ -519,8 +545,7 @@ cv.addEventListener('pointermove', e => {
 cv.addEventListener('pointerup', () => {
   dragging = false;
   if (moved) return;                          // it was a drag, not a click
-  if (!loaded) file.click();                  // no video yet -> pick one
-  else togglePlay();                          // video loaded -> play / pause
+  if (loaded) togglePlay();                   // video loaded -> play / pause; no video -> do nothing
 });
 
 cv.addEventListener('wheel', e => {
@@ -541,19 +566,44 @@ const vol      = document.getElementById('vol');
 const settings = document.getElementById('settings');
 
 function togglePlay() {
-  if (!loaded) { file.click(); return; }   // no video yet -> pick one
+  if (!loaded) return;                     // no video -> nothing to do
   vid.paused ? vid.play() : vid.pause();
 }
 
-file.addEventListener('change', e => {
-  const f = e.target.files[0];
-  if (!f) return;
+// Load a freshly chosen file, whether picked or dropped. Always starts from a
+// clean slate: the previous clip is discarded and the new one waits, paused,
+// for the user to click play -- exactly as if it were the first video opened.
+let curURL = null;
+function loadFile(f) {
+  if (!f || !f.type.startsWith('video/')) return;
+  vid.pause();
+  playBtn.classList.remove('playing');
+  if (curURL) URL.revokeObjectURL(curURL);
+  curURL = URL.createObjectURL(f);
   haveFrame = false; loaded = true;
   document.body.classList.remove('no-video');
   document.body.classList.add('loaded');
-  vid.src = URL.createObjectURL(f);
+  vid.src = curURL;
   vid.load();
   wakeUI();
+}
+
+file.addEventListener('change', e => loadFile(e.target.files[0]));
+
+// Drag & drop anywhere over the viewport. The copy (+) cursor is shown only
+// while dragging, both via the native dropEffect and the body.drop class.
+window.addEventListener('dragover', e => {
+  e.preventDefault();
+  e.dataTransfer.dropEffect = 'copy';
+  document.body.classList.add('drop');
+});
+window.addEventListener('dragleave', e => {
+  if (e.relatedTarget === null) document.body.classList.remove('drop');
+});
+window.addEventListener('drop', e => {
+  e.preventDefault();
+  document.body.classList.remove('drop');
+  loadFile(e.dataTransfer.files[0]);
 });
 
 playBtn.addEventListener('click', togglePlay);
@@ -561,7 +611,12 @@ vid.addEventListener('play',  () => { playBtn.classList.add('playing');  wakeUI(
 vid.addEventListener('pause', () => { playBtn.classList.remove('playing'); wakeUI(); });
 
 function syncVolIcon() { muteBtn.classList.toggle('muted', vid.muted || vid.volume === 0); }
-vol.addEventListener('input', () => { vid.volume = parseFloat(vol.value); vid.muted = false; syncVolIcon(); });
+vol.addEventListener('input', () => {
+  vid.volume = parseFloat(vol.value);
+  vid.muted = false;
+  vol.style.setProperty('--p', (vol.value * 100).toFixed(2));
+  syncVolIcon();
+});
 muteBtn.addEventListener('click', () => { vid.muted = !vid.muted; syncVolIcon(); });
 
 const fmt = s => {
