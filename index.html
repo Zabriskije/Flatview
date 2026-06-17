@@ -41,7 +41,21 @@
     cursor: default;
   }
 
-  #stage { position: fixed; inset: 0; }
+  /* Hidden until `ready` (set after load + a couple of frames), then revealed
+     over the solid dark page background. Keeps Chromium's intermediate/partial
+     first-paint frames on reload from ever being seen as UI flashes. */
+  #stage {
+    position: fixed;
+    inset: 0;
+    opacity: 0;
+    /* Revealed once `ready` is set. The fade is functional, not decorative:
+       ramping opacity up over a short window keeps the content near-transparent
+       during the moment Chromium may emit a broken intermediate first-paint
+       frame on reload, masking it. transition: 0 (instant reveal) brings the
+       white flash back, so keep a small non-zero duration. */
+    transition: opacity .1s ease;
+  }
+  body.ready #stage { opacity: 1; }
 
   canvas { display: block; width: 100%; height: 100%; }
 
@@ -520,6 +534,13 @@ function render() {
   requestAnimationFrame(render);
 }
 requestAnimationFrame(render);
+
+// Reveal the stage only after the page has fully loaded and a couple of frames
+// have been presented, so Chromium's intermediate/partial first-paint frames on
+// reload are never shown. Everything before this is just the solid dark page.
+addEventListener('load', () =>
+  requestAnimationFrame(() =>
+    requestAnimationFrame(() => document.body.classList.add('ready'))));
 
 // ---------------------------------------------------------------------------
 // Mouse: look (drag), zoom (wheel), click (open / play-pause)
