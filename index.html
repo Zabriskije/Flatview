@@ -3,25 +3,25 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
 <title>VR180 Flat Player</title>
 <style>
   :root {
-    --bg:    #0c0d10;
-    --panel: #16181d;
-    --line:  #2a2d35;
-    --fg:    #e8e9ec;
-    --mut:   #8a8f99;
-    --acc:   #5ad1c4;
+    color-scheme: dark;
+    --bg:  #0a0a0a;
+    --fg:  #f2f3f5;
+    --mut: rgba(255,255,255,.62);
+    --acc: #5ad1c4;
+
+    /* Floating control bar look */
+    --bar-bg:   rgba(18,18,20,.55);
+    --panel-bg: rgba(28,28,30,.72);
+    --glass-blur: 18px;
   }
 
-  * {
-    box-sizing: border-box;
-    padding: 0;
-    margin: 0;
-  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
 
-  html,
-  body {
+  html, body {
     height: 100%;
     background: var(--bg);
     color: var(--fg);
@@ -30,16 +30,11 @@
     cursor: default;
   }
 
-  #stage {
-    position: fixed;
-    inset: 0;
-  }
-  canvas {
-    display: block;
-    width: 100%;
-    height: 100%;
-  }
+  #stage { position: fixed; inset: 0; }
 
+  canvas { display: block; width: 100%; height: 100%; }
+
+  /* Empty state */
   #empty {
     position: absolute;
     inset: 0;
@@ -51,122 +46,165 @@
     pointer-events: none;
     padding: 24px;
   }
-  #empty span {
-    max-width: 360px;
-  }
+  #empty span { max-width: 360px; }
+  body.loaded #empty { display: none; }
 
-  /* Bottom control bar */
+  /* Floating control bar */
   #bar {
     position: fixed;
-    left: 0;
-    right: 0;
-    bottom: 0;
-    background: linear-gradient(transparent, rgba(10,11,13,.92) 28%);
-    padding: 34px 16px 14px;
+    left: 12px;
+    right: 12px;
+    bottom: 12px;
     display: flex;
-    flex-direction: column;
-    gap: 9px;
+    align-items: center;
+    gap: 12px;
+    height: 52px;
+    padding: 0 12px;
+    border-radius: 14px;
+    background: var(--bar-bg);
+    border: 1px solid rgba(255,255,255,.07);
+    box-shadow: 0 8px 30px rgba(0,0,0,.4);
+    -webkit-backdrop-filter: blur(var(--glass-blur));
+    backdrop-filter: blur(var(--glass-blur));
     opacity: 0;
-    transition: opacity .25s;
+    transform: translateY(8px);
+    pointer-events: none;
+    transition: opacity .25s ease, transform .25s ease;
   }
-  #stage:hover #bar,
-  #bar:focus-within,
-  #bar.show {
+  /* Visible on the start screen, and while the UI is "awake" after loading */
+  body.no-video #bar,
+  body.ui #bar {
     opacity: 1;
+    transform: none;
+    pointer-events: auto;
   }
 
-  #seekrow {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-  }
-  #time {
-    color: var(--mut);
-    font-variant-numeric: tabular-nums;
-    min-width: 96px;
-    text-align: right;
-  }
-
-  #ctrls  {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-  }
-  .side   { flex: 1;
-    display: flex;
-    align-items: center;
-    gap: 8px;
-  }
-  .left   {
-    justify-content: flex-start;
-  }
-  .right  {
-    justify-content: flex-end;
-  }
-  .center {
+  /* Icon buttons */
+  .ic {
     flex: 0 0 auto;
-  }
-
-  button, select {
-    background: var(--panel);
+    display: grid;
+    place-items: center;
+    width: 34px;
+    height: 34px;
+    border: 0;
+    background: transparent;
     color: var(--fg);
-    border: 1px solid var(--line);
     border-radius: 8px;
-    padding: 7px 11px;
-    font: inherit;
+    cursor: default;
+    transition: background .15s, transform .05s;
   }
-  button:hover,
-  select:hover {
-    border-color: #3a3e48;
-  }
-  button:active {
-    transform: translateY(1px);
-  }
+  .ic:active { transform: scale(.93); }
+  .ic svg { width: 20px; height: 20px; display: block; }
 
-  #play {
-    min-width: 46px;
-    font-size: 15px;
-  }
+  /* Play/Pause glyph swap */
+  #play .i-pause { display: none; }
+  #play.playing .i-play  { display: none; }
+  #play.playing .i-pause { display: block; }
 
-  input[type=range] {
+  /* Mute glyph swap */
+  #mute .i-mute { display: none; }
+  #mute.muted .i-vol  { display: none; }
+  #mute.muted .i-mute { display: block; }
+
+  /* Fullscreen glyph swap */
+  #fs .i-fsexit { display: none; }
+  body.fs #fs .i-fsenter { display: none; }
+  body.fs #fs .i-fsexit  { display: block; }
+
+  /* Sliders */
+  .range {
     -webkit-appearance: none;
     appearance: none;
     height: 4px;
     border-radius: 4px;
-    background: #3a3e48;
+    background: rgba(255,255,255,.22);
     outline: none;
+    cursor: default;
   }
-  input[type=range]::-webkit-slider-thumb {
+  .range::-webkit-slider-thumb {
     -webkit-appearance: none;
-    width: 14px;
-    height: 14px;
+    width: 13px;
+    height: 13px;
     border-radius: 50%;
-    background: var(--acc);
+    background: #fff;
+    box-shadow: 0 1px 3px rgba(0,0,0,.4);
   }
+  .range::-moz-range-thumb {
+    width: 13px;
+    height: 13px;
+    border: 0;
+    border-radius: 50%;
+    background: #fff;
+  }
+
   #seek {
-    flex: 1;
-  }
-  #vol  {
-    width: 90px;
-  }
-
-  .grp {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    color: var(--mut);
+    flex: 1 1 auto;
+    background: linear-gradient(90deg,
+      var(--acc) calc(var(--p, 0) * 1%),
+      rgba(255,255,255,.22) calc(var(--p, 0) * 1%));
   }
 
-  label.chk {
+  #time {
+    flex: 0 0 auto;
+    color: var(--mut);
+    font-variant-numeric: tabular-nums;
+    min-width: 86px;
+    text-align: center;
+    white-space: nowrap;
+  }
+
+  #volwrap {
+    flex: 0 0 auto;
     display: flex;
     align-items: center;
-    gap: 5px;
-    color: var(--mut);
-    user-select: none;
+    gap: 4px;
   }
+  #vol { width: 72px; }
+
+  /* Settings popover */
+  #settings {
+    position: fixed;
+    right: 16px;
+    bottom: 72px;
+    margin: 0;
+    min-width: 244px;
+    padding: 6px;
+    border: 1px solid rgba(255,255,255,.09);
+    border-radius: 12px;
+    background: var(--panel-bg);
+    color: var(--fg);
+    box-shadow: 0 14px 44px rgba(0,0,0,.5);
+    -webkit-backdrop-filter: blur(var(--glass-blur));
+    backdrop-filter: blur(var(--glass-blur));
+    flex-direction: column;
+    gap: 2px;
+  }
+  #settings:popover-open { display: flex; }
+
+  .set-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    padding: 8px 10px;
+    border-radius: 8px;
+  }
+  .set-row > span { color: var(--mut); }
+
+  .set-row select {
+    background: rgba(255,255,255,.08);
+    color: var(--fg);
+    border: 1px solid rgba(255,255,255,.14);
+    border-radius: 7px;
+    padding: 5px 8px;
+    font: inherit;
+    cursor: default;
+  }
+  .set-row.check { cursor: default; user-select: none; }
+  .set-row input[type=checkbox] { accent-color: var(--acc); width: 16px; height: 16px; }
 </style>
 </head>
-<body>
+<body class="no-video">
 <div id="stage">
   <canvas id="gl"></canvas>
 
@@ -176,36 +214,61 @@
   </div>
 
   <div id="bar">
-    <div id="seekrow">
-      <input id="seek" type="range" min="0" max="1" step="0.0001" value="0">
-      <div id="time">0:00 / 0:00</div>
+    <button id="play" class="ic" title="Play / Pause (Space)" aria-label="Play / Pause">
+      <svg class="i-play"  viewBox="0 0 24 24" fill="currentColor"><path d="M6 4v16a1 1 0 0 0 1.524.852l13-8a1 1 0 0 0 0-1.704l-13-8A1 1 0 0 0 6 4"/></svg>
+      <svg class="i-pause" viewBox="0 0 24 24" fill="currentColor"><path d="M9 4H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h2a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2m8 0h-2a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h2a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2"/></svg>
+    </button>
+
+    <input id="seek" class="range" type="range" min="0" max="1" step="0.0001" value="0" style="--p:0">
+
+    <div id="time">0:00 / 0:00</div>
+
+    <div id="volwrap">
+      <button id="mute" class="ic" title="Mute (M)" aria-label="Mute">
+        <svg class="i-vol" viewBox="0 0 24 24" fill="currentColor"><path d="M15 4.25c0-1.079-1.274-1.65-2.08-.934L8.427 7.309a.75.75 0 0 1-.498.19H4.25A2.25 2.25 0 0 0 2 9.749v4.497a2.25 2.25 0 0 0 2.25 2.25h3.68a.75.75 0 0 1 .498.19l4.491 3.994c.806.716 2.081.144 2.081-.934V4.25zm3.992 1.647a.75.75 0 0 1 1.049.157A9.959 9.959 0 0 1 22 12a9.96 9.96 0 0 1-1.96 5.946a.75.75 0 0 1-1.205-.892A8.459 8.459 0 0 0 20.5 12a8.459 8.459 0 0 0-1.665-5.054a.75.75 0 0 1 .157-1.049zM17.143 8.37a.75.75 0 0 1 1.017.303c.536.99.84 2.125.84 3.328a6.973 6.973 0 0 1-.84 3.328a.75.75 0 0 1-1.32-.714c.42-.777.66-1.666.66-2.614s-.24-1.837-.66-2.614a.75.75 0 0 1 .303-1.017z"/></svg>
+        <svg class="i-mute" viewBox="0 0 24 24" fill="currentColor"><path d="M3.28 2.22a.75.75 0 1 0-1.06 1.06L6.438 7.5H4.25A2.25 2.25 0 0 0 2 9.749v4.497a2.25 2.25 0 0 0 2.25 2.25h3.68a.75.75 0 0 1 .498.19l4.491 3.994c.806.716 2.081.144 2.081-.934V16.06l5.72 5.72a.75.75 0 0 0 1.06-1.061zm13.861 11.74l1.138 1.137A7 7 0 0 0 19 12a7 7 0 0 0-.84-3.328a.75.75 0 0 0-1.32.714c.42.777.66 1.666.66 2.614c0 .691-.127 1.351-.359 1.96m2.247 2.246l1.093 1.094A9.96 9.96 0 0 0 22 12a9.96 9.96 0 0 0-1.96-5.946a.75.75 0 0 0-1.205.892A8.46 8.46 0 0 1 20.5 12a8.46 8.46 0 0 1-1.112 4.206M9.52 6.338l5.48 5.48V4.25c0-1.079-1.274-1.65-2.08-.934z"/></svg>
+      </button>
+      <input id="vol" class="range" type="range" min="0" max="1" step="0.01" value="1">
     </div>
 
-    <div id="ctrls">
-      <div class="side left">
-        <span class="grp">Projection</span>
-        <select id="proj">
-          <option value="0" selected>VR180 fisheye</option>
-          <option value="1">VR180 equirect (hequirect)</option>
-          <option value="2">360&deg; mono</option>
-        </select>
-        <select id="eye">
-          <option value="0" selected>Left eye</option>
-          <option value="1">Right eye</option>
-        </select>
-        <label class="chk"><input id="flip" type="checkbox"> mirror</label>
-        <button id="reset" title="Recenter the view (R)">Recenter</button>
-      </div>
+    <button id="open" class="ic" title="Open a video" aria-label="Open a video">
+      <svg viewBox="0 0 24 24" fill="currentColor"><g><path d="m12 2l.117.007a1 1 0 0 1 .876.876L13 3v4l.005.15a2 2 0 0 0 1.838 1.844L15 9h4l.117.007a1 1 0 0 1 .876.876L20 10v9a3 3 0 0 1-2.824 2.995L17 22H7a3 3 0 0 1-2.995-2.824L4 19V5a3 3 0 0 1 2.824-2.995L7 2zm0 9l-.09.004l-.058.007l-.118.025l-.105.035l-.113.054l-.111.071a1 1 0 0 0-.112.097l-2.5 2.5a1 1 0 0 0 0 1.414l.094.083a1 1 0 0 0 1.32-.083l.793-.793V18a1 1 0 0 0 2 0v-3.585l.793.792a1 1 0 0 0 1.414-1.414l-2.5-2.5l-.082-.073l-.104-.074l-.098-.052l-.11-.044l-.112-.03l-.126-.017z"/><path d="M19 7h-4l-.001-4.001z"/></g></svg>
+    </button>
 
-      <div class="center">
-        <button id="play">&#9654;</button>
-      </div>
+    <button id="recenter" class="ic" title="Recenter the view (R)" aria-label="Recenter">
+      <svg viewBox="0 0 24 24" fill="currentColor"><path d="M5 21q-.825 0-1.412-.587T3 19v-3q0-.425.288-.712T4 15t.713.288T5 16v3h3q.425 0 .713.288T9 20t-.288.713T8 21zm14 0h-3q-.425 0-.712-.288T15 20t.288-.712T16 19h3v-3q0-.425.288-.712T20 15t.713.288T21 16v3q0 .825-.587 1.413T19 21M3 8V5q0-.825.588-1.412T5 3h3q.425 0 .713.288T9 4t-.288.713T8 5H5v3q0 .425-.288.713T4 9t-.712-.288T3 8m16 0V5h-3q-.425 0-.712-.288T15 4t.288-.712T16 3h3q.825 0 1.413.588T21 5v3q0 .425-.288.713T20 9t-.712-.288T19 8m-7 7q-1.25 0-2.125-.875T9 12t.875-2.125T12 9t2.125.875T15 12t-.875 2.125T12 15"/></svg>
+    </button>
 
-      <div class="side right">
-        <span class="grp">Vol</span>
-        <input id="vol" type="range" min="0" max="1" step="0.01" value="1">
-      </div>
+    <button id="gear" class="ic" title="Settings" aria-label="Settings" popovertarget="settings">
+      <svg viewBox="0 0 24 24" fill="currentColor"><path d="M14.647 4.081a.724.724 0 0 0 1.08.448c2.439-1.485 5.23 1.305 3.745 3.744a.724.724 0 0 0 .447 1.08c2.775.673 2.775 4.62 0 5.294a.724.724 0 0 0-.448 1.08c1.485 2.439-1.305 5.23-3.744 3.745a.724.724 0 0 0-1.08.447c-.673 2.775-4.62 2.775-5.294 0a.724.724 0 0 0-1.08-.448c-2.439 1.485-5.23-1.305-3.745-3.744a.724.724 0 0 0-.447-1.08c-2.775-.673-2.775-4.62 0-5.294a.724.724 0 0 0 .448-1.08c-1.485-2.439 1.305-5.23 3.744-3.745a.722.722 0 0 0 1.08-.447c.673-2.775 4.62-2.775 5.294 0M12 9a3 3 0 1 0 0 6a3 3 0 0 0 0-6"/></svg>
+    </button>
+
+    <button id="fs" class="ic" title="Fullscreen (F)" aria-label="Fullscreen">
+      <svg class="i-fsenter" viewBox="0 0 24 24" fill="currentColor"><path d="M5 19h2q.425 0 .713.288T8 20t-.288.713T7 21H4q-.425 0-.712-.288T3 20v-3q0-.425.288-.712T4 16t.713.288T5 17zm14 0v-2q0-.425.288-.712T20 16t.713.288T21 17v3q0 .425-.288.713T20 21h-3q-.425 0-.712-.288T16 20t.288-.712T17 19zM5 5v2q0 .425-.288.713T4 8t-.712-.288T3 7V4q0-.425.288-.712T4 3h3q.425 0 .713.288T8 4t-.288.713T7 5zm14 0h-2q-.425 0-.712-.288T16 4t.288-.712T17 3h3q.425 0 .713.288T21 4v3q0 .425-.288.713T20 8t-.712-.288T19 7z"/></svg>
+      <svg class="i-fsexit" viewBox="0 0 24 24" fill="currentColor"><path d="M6 18H4q-.425 0-.712-.288T3 17t.288-.712T4 16h3q.425 0 .713.288T8 17v3q0 .425-.288.713T7 21t-.712-.288T6 20zm12 0v2q0 .425-.288.713T17 21t-.712-.288T16 20v-3q0-.425.288-.712T17 16h3q.425 0 .713.288T21 17t-.288.713T20 18zM6 6V4q0-.425.288-.712T7 3t.713.288T8 4v3q0 .425-.288.713T7 8H4q-.425 0-.712-.288T3 7t.288-.712T4 6zm12 0h2q.425 0 .713.288T21 7t-.288.713T20 8h-3q-.425 0-.712-.288T16 7V4q0-.425.288-.712T17 3t.713.288T18 4z"/></svg>
+    </button>
+  </div>
+
+  <div id="settings" popover>
+    <div class="set-row">
+      <span>Projection</span>
+      <select id="proj">
+        <option value="0" selected>VR180 fisheye</option>
+        <option value="1">VR180 equirect</option>
+        <option value="2">360&deg; mono</option>
+      </select>
     </div>
+    <div class="set-row">
+      <span>Eye</span>
+      <select id="eye">
+        <option value="0" selected>Left</option>
+        <option value="1">Right</option>
+      </select>
+    </div>
+    <label class="set-row check">
+      <span>Mirror</span>
+      <input id="flip" type="checkbox">
+    </label>
   </div>
 </div>
 
@@ -377,7 +440,7 @@ function render() {
     gl.uniform1i(U.uProj, proj);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
   } else {
-    gl.clearColor(0.047, 0.051, 0.063, 1);
+    gl.clearColor(0.042, 0.042, 0.042, 1);
     gl.clear(gl.COLOR_BUFFER_BIT);
   }
 
@@ -422,28 +485,37 @@ cv.addEventListener('wheel', e => {
 // ---------------------------------------------------------------------------
 // Controls
 // ---------------------------------------------------------------------------
-const file    = document.getElementById('file');
-const playBtn = document.getElementById('play');
-const seek    = document.getElementById('seek');
-const timeEl  = document.getElementById('time');
-const vol     = document.getElementById('vol');
-const emptyEl = document.getElementById('empty');
+const file     = document.getElementById('file');
+const playBtn  = document.getElementById('play');
+const muteBtn  = document.getElementById('mute');
+const seek     = document.getElementById('seek');
+const timeEl   = document.getElementById('time');
+const vol      = document.getElementById('vol');
+const settings = document.getElementById('settings');
 
-function togglePlay() { vid.paused ? vid.play() : vid.pause(); }
+function togglePlay() {
+  if (!loaded) { file.click(); return; }   // no video yet -> pick one
+  vid.paused ? vid.play() : vid.pause();
+}
 
 file.addEventListener('change', e => {
   const f = e.target.files[0];
   if (!f) return;
   haveFrame = false; loaded = true;
+  document.body.classList.remove('no-video');
+  document.body.classList.add('loaded');
   vid.src = URL.createObjectURL(f);
   vid.load();
-  emptyEl.style.display = 'none';
+  wakeUI();
 });
 
 playBtn.addEventListener('click', togglePlay);
-vid.addEventListener('play',  () => playBtn.innerHTML = '&#10074;&#10074;');
-vid.addEventListener('pause', () => playBtn.innerHTML = '&#9654;');
-vol.addEventListener('input', () => vid.volume = parseFloat(vol.value));
+vid.addEventListener('play',  () => { playBtn.classList.add('playing');  wakeUI(); });
+vid.addEventListener('pause', () => { playBtn.classList.remove('playing'); wakeUI(); });
+
+function syncVolIcon() { muteBtn.classList.toggle('muted', vid.muted || vid.volume === 0); }
+vol.addEventListener('input', () => { vid.volume = parseFloat(vol.value); vid.muted = false; syncVolIcon(); });
+muteBtn.addEventListener('click', () => { vid.muted = !vid.muted; syncVolIcon(); });
 
 const fmt = s => {
   if (!isFinite(s)) return '0:00';
@@ -453,23 +525,66 @@ const fmt = s => {
 
 vid.addEventListener('timeupdate', () => {
   if (!vid.duration) return;
-  seek.value = vid.currentTime / vid.duration;
+  const p = vid.currentTime / vid.duration;
+  seek.value = p;
+  seek.style.setProperty('--p', (p * 100).toFixed(2));
   timeEl.textContent = fmt(vid.currentTime) + ' / ' + fmt(vid.duration);
 });
 seek.addEventListener('input', () => {
   if (vid.duration) vid.currentTime = seek.value * vid.duration;
+  seek.style.setProperty('--p', (seek.value * 100).toFixed(2));
 });
 
 function recenter() { yaw = 0; pitch = 0; hfov = HFOV_DEF; }
-document.getElementById('reset').addEventListener('click', recenter);
+document.getElementById('open').addEventListener('click', () => file.click());
+document.getElementById('recenter').addEventListener('click', recenter);
 document.getElementById('proj').addEventListener('change', e => proj = parseInt(e.target.value));
 document.getElementById('eye').addEventListener('change',  e => eye  = parseInt(e.target.value));
 document.getElementById('flip').addEventListener('change', e => flip = e.target.checked ? 1 : 0);
 
+// Fullscreen
+function toggleFullscreen() {
+  if (document.fullscreenElement) document.exitFullscreen();
+  else document.documentElement.requestFullscreen();
+}
+const fsBtn = document.getElementById('fs');
+fsBtn.addEventListener('click', toggleFullscreen);
+document.addEventListener('fullscreenchange', () => {
+  const on = !!document.fullscreenElement;
+  document.body.classList.toggle('fs', on);
+  fsBtn.title = (on ? 'Exit fullscreen' : 'Fullscreen') + ' (F)';
+});
+
 window.addEventListener('keydown', e => {
   if (e.code === 'Space') { e.preventDefault(); togglePlay(); }
   else if (e.key === 'r' || e.key === 'R') recenter();
+  else if (e.key === 'm' || e.key === 'M') { vid.muted = !vid.muted; syncVolIcon(); }
+  else if (e.key === 'f' || e.key === 'F') toggleFullscreen();
 });
+
+// ---------------------------------------------------------------------------
+// Auto-hide control bar: show on mouse activity, hide when idle while playing.
+// Stays visible while paused, while hovering the bar, or with settings open.
+// ---------------------------------------------------------------------------
+let idleTimer;
+const barEl = document.getElementById('bar');
+let barHover = false;
+
+function wakeUI() {
+  if (!loaded) return;
+  document.body.classList.add('ui');
+  clearTimeout(idleTimer);
+  idleTimer = setTimeout(() => {
+    if (vid.paused || barHover || settings.matches(':popover-open')) return;
+    document.body.classList.remove('ui');
+  }, 2500);
+}
+
+window.addEventListener('mousemove', wakeUI);
+window.addEventListener('pointerdown', wakeUI);
+barEl.addEventListener('pointerenter', () => { barHover = true; });
+barEl.addEventListener('pointerleave', () => { barHover = false; wakeUI(); });
+settings.addEventListener('toggle', wakeUI);
 </script>
 </body>
 </html>
