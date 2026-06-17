@@ -664,13 +664,15 @@ vid.addEventListener('loadedmetadata', () => {
 });
 
 function syncVolIcon() { muteBtn.classList.toggle('muted', vid.muted || vid.volume === 0); }
+function toggleMute() { vid.muted = !vid.muted; syncVolIcon(); saveSettings(); }
 vol.addEventListener('input', () => {
   vid.volume = parseFloat(vol.value);
   vid.muted = false;
   vol.style.setProperty('--p', (vol.value * 100).toFixed(2));
   syncVolIcon();
+  saveSettings();
 });
-muteBtn.addEventListener('click', () => { vid.muted = !vid.muted; syncVolIcon(); });
+muteBtn.addEventListener('click', toggleMute);
 
 const fmt = s => {
   if (!isFinite(s)) return '0:00';
@@ -693,10 +695,43 @@ seek.addEventListener('input', () => {
 function recenter() { yaw = 0; pitch = 0; hfov = HFOV_DEF; }
 document.getElementById('open').addEventListener('click', () => file.click());
 document.getElementById('recenter').addEventListener('click', recenter);
-document.getElementById('proj').addEventListener('change', e => proj = parseInt(e.target.value));
-document.getElementById('eye').addEventListener('change',  e => eye  = parseInt(e.target.value));
-document.getElementById('flip').addEventListener('change', e => flip = e.target.checked ? 1 : 0);
-document.getElementById('autoplay').addEventListener('change', e => autoplay = e.target.checked ? 1 : 0);
+document.getElementById('proj').addEventListener('change', e => { proj = parseInt(e.target.value); saveSettings(); });
+document.getElementById('eye').addEventListener('change',  e => { eye  = parseInt(e.target.value); saveSettings(); });
+document.getElementById('flip').addEventListener('change', e => { flip = e.target.checked ? 1 : 0; saveSettings(); });
+document.getElementById('autoplay').addEventListener('change', e => { autoplay = e.target.checked ? 1 : 0; saveSettings(); });
+
+// ---------------------------------------------------------------------------
+// Persistence: remember the panel settings + volume/mute across sessions.
+// View state (yaw/pitch/zoom) is intentionally per-video and not stored.
+// ---------------------------------------------------------------------------
+const SETTINGS_KEY = 'flatview.settings';
+
+function saveSettings() {
+  try {
+    localStorage.setItem(SETTINGS_KEY, JSON.stringify({
+      proj, eye, flip, autoplay, volume: vid.volume, muted: vid.muted
+    }));
+  } catch (e) {}
+}
+
+(function restoreSettings() {
+  let s;
+  try { s = JSON.parse(localStorage.getItem(SETTINGS_KEY) || '{}'); } catch (e) { return; }
+  if (!s || typeof s !== 'object') return;
+
+  if (Number.isInteger(s.proj)) { proj = s.proj; document.getElementById('proj').value = String(proj); }
+  if (Number.isInteger(s.eye))  { eye  = s.eye;  document.getElementById('eye').value  = String(eye); }
+  if (typeof s.flip === 'number')     { flip = s.flip ? 1 : 0;     document.getElementById('flip').checked = !!flip; }
+  if (typeof s.autoplay === 'number') { autoplay = s.autoplay ? 1 : 0; document.getElementById('autoplay').checked = !!autoplay; }
+
+  if (typeof s.volume === 'number' && isFinite(s.volume)) {
+    vid.volume = Math.max(0, Math.min(1, s.volume));
+    vol.value = vid.volume;
+    vol.style.setProperty('--p', (vid.volume * 100).toFixed(2));
+  }
+  if (typeof s.muted === 'boolean') vid.muted = s.muted;
+  syncVolIcon();
+})();
 
 // Fullscreen
 function toggleFullscreen() {
@@ -714,7 +749,7 @@ document.addEventListener('fullscreenchange', () => {
 window.addEventListener('keydown', e => {
   if (e.code === 'Space') { e.preventDefault(); togglePlay(); }
   else if (e.key === 'r' || e.key === 'R') recenter();
-  else if (e.key === 'm' || e.key === 'M') { vid.muted = !vid.muted; syncVolIcon(); }
+  else if (e.key === 'm' || e.key === 'M') toggleMute();
   else if (e.key === 'f' || e.key === 'F') toggleFullscreen();
 });
 
