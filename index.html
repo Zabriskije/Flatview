@@ -1,0 +1,467 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>VR180 Flat Player</title>
+<style>
+  :root {
+    --bg:    #0c0d10;
+    --panel: #16181d;
+    --line:  #2a2d35;
+    --fg:    #e8e9ec;
+    --mut:   #8a8f99;
+    --acc:   #5ad1c4;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  html, body {
+    height: 100%;
+    background: var(--bg);
+    color: var(--fg);
+    font: 13px/1.4 -apple-system, system-ui, "Segoe UI", sans-serif;
+    overflow: hidden;
+  }
+
+  #stage  { position: fixed; inset: 0; }
+  canvas  { display: block; width: 100%; height: 100%; cursor: default; }
+
+  #empty {
+    position: absolute; inset: 0;
+    display: flex; align-items: center; justify-content: center;
+    color: var(--mut); text-align: center;
+    pointer-events: none; padding: 24px;
+  }
+  #empty span { max-width: 360px; }
+
+  /* Dev-only performance readout (top right) */
+  #stats {
+    position: fixed; top: 10px; right: 12px;
+    background: rgba(12,13,16,.7);
+    border: 1px solid var(--line); border-radius: 7px;
+    padding: 5px 9px;
+    font: 11px/1.3 ui-monospace, SFMono-Regular, Menlo, monospace;
+    color: var(--mut); pointer-events: none; white-space: nowrap;
+  }
+  #stats b { color: var(--acc); font-weight: 600; }
+  #stats .tag { color: #c98a3a; margin-right: 6px; }
+
+  /* Bottom control bar */
+  #bar {
+    position: fixed; left: 0; right: 0; bottom: 0;
+    background: linear-gradient(transparent, rgba(10,11,13,.92) 28%);
+    padding: 34px 16px 14px;
+    display: flex; flex-direction: column; gap: 9px;
+    opacity: 0; transition: opacity .25s;
+  }
+  #stage:hover #bar, #bar:focus-within, #bar.show { opacity: 1; }
+
+  #seekrow { display: flex; align-items: center; gap: 10px; }
+  #time {
+    color: var(--mut); font-variant-numeric: tabular-nums;
+    min-width: 96px; text-align: right;
+  }
+
+  #ctrls  { display: flex; align-items: center; gap: 8px; }
+  .side   { flex: 1; display: flex; align-items: center; gap: 8px; }
+  .left   { justify-content: flex-start; }
+  .right  { justify-content: flex-end; }
+  .center { flex: 0 0 auto; }
+
+  button, select {
+    background: var(--panel); color: var(--fg);
+    border: 1px solid var(--line); border-radius: 8px;
+    padding: 7px 11px; font: inherit; cursor: pointer;
+  }
+  button:hover, select:hover { border-color: #3a3e48; }
+  button:active { transform: translateY(1px); }
+
+  #play { min-width: 46px; font-size: 15px; }
+
+  input[type=range] {
+    -webkit-appearance: none; appearance: none;
+    height: 4px; border-radius: 4px; background: #3a3e48; outline: none;
+  }
+  input[type=range]::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    width: 14px; height: 14px; border-radius: 50%;
+    background: var(--acc); cursor: pointer;
+  }
+  #seek { flex: 1; }
+  #vol  { width: 90px; }
+
+  .grp { display: flex; align-items: center; gap: 6px; color: var(--mut); }
+  label.chk {
+    display: flex; align-items: center; gap: 5px;
+    color: var(--mut); cursor: pointer; user-select: none;
+  }
+</style>
+</head>
+<body>
+<div id="stage">
+  <canvas id="gl"></canvas>
+
+  <div id="empty">
+    <span>Click anywhere to choose a VR180 / SBS video.<br>
+    Drag to look around, scroll to zoom.</span>
+  </div>
+
+  <!-- Dev-only readout; remove this block to drop it -->
+  <div id="stats"><span class="tag">DEV</span><span id="statsTxt">–</span></div>
+
+  <div id="bar">
+    <div id="seekrow">
+      <input id="seek" type="range" min="0" max="1" step="0.0001" value="0">
+      <div id="time">0:00 / 0:00</div>
+    </div>
+
+    <div id="ctrls">
+      <div class="side left">
+        <span class="grp">Projection</span>
+        <select id="proj">
+          <option value="0" selected>VR180 fisheye</option>
+          <option value="1">VR180 equirect (hequirect)</option>
+          <option value="2">360&deg; mono</option>
+        </select>
+        <select id="eye">
+          <option value="0" selected>Left eye</option>
+          <option value="1">Right eye</option>
+        </select>
+        <label class="chk"><input id="flip" type="checkbox"> mirror</label>
+        <button id="reset" title="Recenter the view (R)">Recenter</button>
+      </div>
+
+      <div class="center">
+        <button id="play">&#9654;</button>
+      </div>
+
+      <div class="side right">
+        <span class="grp">Vol</span>
+        <input id="vol" type="range" min="0" max="1" step="0.01" value="1">
+      </div>
+    </div>
+  </div>
+</div>
+
+<input id="file" type="file" accept="video/*" style="display:none">
+<video id="vid" crossorigin="anonymous" playsinline style="display:none"></video>
+
+<script>
+// ---------------------------------------------------------------------------
+// Shaders
+// ---------------------------------------------------------------------------
+const VS = `#version 300 es
+in vec2 aPos;
+out vec2 vNdc;
+void main() {
+  vNdc = aPos;
+  gl_Position = vec4(aPos, 0.0, 1.0);
+}`;
+
+const FS = `#version 300 es
+precision highp float;
+in vec2 vNdc;
+out vec4 frag;
+
+uniform sampler2D uTex;
+uniform float uYaw, uPitch, uHfov, uAspect, uEye, uFlipX;
+uniform int   uProj;
+
+#define PI 3.14159265358979
+
+void main() {
+  // Build a view ray from the screen position and field of view
+  float th  = tan(uHfov * 0.5);
+  vec3  ray = normalize(vec3(vNdc.x * th, vNdc.y * th / uAspect, 1.0));
+
+  // Apply pitch (around X) then yaw (around Y)
+  float cp = cos(uPitch), sp = sin(uPitch);
+  vec3  r1 = vec3(ray.x, ray.y * cp - ray.z * sp, ray.y * sp + ray.z * cp);
+  float cy = cos(uYaw),   sy = sin(uYaw);
+  vec3  d  = vec3(r1.x * cy + r1.z * sy, r1.y, -r1.x * sy + r1.z * cy);
+
+  vec2 uv;
+  bool valid = true;
+
+  if (uProj == 0) {                 // equidistant fisheye 180, side-by-side
+    if (d.z <= 0.0) valid = false;
+    float theta = acos(clamp(d.z, -1.0, 1.0));
+    float r     = theta / (PI * 0.5);
+    if (r > 1.0) valid = false;
+    float phi = atan(d.y, d.x);
+    uv = vec2((0.5 + 0.5 * r * cos(phi)) * 0.5, 0.5 + 0.5 * r * sin(phi));
+
+  } else if (uProj == 1) {          // half-equirectangular 180, side-by-side
+    if (d.z <= 0.0) valid = false;
+    float lon = atan(d.x, d.z);
+    float lat = asin(clamp(d.y, -1.0, 1.0));
+    uv = vec2(((lon + PI * 0.5) / PI) * 0.5, (lat + PI * 0.5) / PI);
+
+  } else {                          // equirectangular 360 mono
+    float lon = atan(d.x, d.z);
+    float lat = asin(clamp(d.y, -1.0, 1.0));
+    uv = vec2((lon + PI) / (2.0 * PI), (lat + PI * 0.5) / PI);
+  }
+
+  if (uFlipX > 0.5) uv.x = (uProj == 2) ? (1.0 - uv.x) : (0.5 - uv.x);
+  if (uProj != 2 && uEye > 0.5) uv.x += 0.5;
+
+  if (!valid) { frag = vec4(0.0, 0.0, 0.0, 1.0); return; }
+  frag = texture(uTex, uv);
+}`;
+
+// ---------------------------------------------------------------------------
+// GL setup
+// ---------------------------------------------------------------------------
+const cv = document.getElementById('gl');
+const gl = cv.getContext('webgl2', { antialias: true, alpha: false });
+if (!gl) {
+  document.getElementById('empty').innerHTML =
+    '<span>WebGL2 is not available in this browser.</span>';
+}
+
+function compile(type, src) {
+  const s = gl.createShader(type);
+  gl.shaderSource(s, src);
+  gl.compileShader(s);
+  if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) console.error(gl.getShaderInfoLog(s));
+  return s;
+}
+
+const prog = gl.createProgram();
+gl.attachShader(prog, compile(gl.VERTEX_SHADER, VS));
+gl.attachShader(prog, compile(gl.FRAGMENT_SHADER, FS));
+gl.linkProgram(prog);
+gl.useProgram(prog);
+
+// Full-screen triangle
+const vao = gl.createVertexArray();
+gl.bindVertexArray(vao);
+const vbo = gl.createBuffer();
+gl.bindBuffer(gl.ARRAY_BUFFER, vbo);
+gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
+const aPos = gl.getAttribLocation(prog, 'aPos');
+gl.enableVertexAttribArray(aPos);
+gl.vertexAttribPointer(aPos, 2, gl.FLOAT, false, 0, 0);
+
+// Video texture
+const tex = gl.createTexture();
+gl.bindTexture(gl.TEXTURE_2D, tex);
+gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
+
+const U = {};
+['uYaw','uPitch','uHfov','uAspect','uEye','uFlipX','uProj','uTex']
+  .forEach(n => U[n] = gl.getUniformLocation(prog, n));
+gl.uniform1i(U.uTex, 0);
+
+// ---------------------------------------------------------------------------
+// View state
+// ---------------------------------------------------------------------------
+const HFOV_MIN = 80  * Math.PI / 180;   // most zoomed in
+const HFOV_DEF = 120 * Math.PI / 180;   // default / recenter zoom
+const HFOV_MAX = 160 * Math.PI / 180;   // most zoomed out (wide pull-back)
+
+let yaw = 0, pitch = 0, hfov = HFOV_DEF;
+let proj = 0, eye = 0, flip = 0;
+let haveFrame = false, loaded = false;
+
+const vid = document.getElementById('vid');
+
+function resize() {
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const w = Math.round(cv.clientWidth  * dpr);
+  const h = Math.round(cv.clientHeight * dpr);
+  if (cv.width !== w || cv.height !== h) {
+    cv.width = w; cv.height = h;
+    gl.viewport(0, 0, w, h);
+  }
+}
+window.addEventListener('resize', resize);
+resize();
+
+// ---------------------------------------------------------------------------
+// Render loop
+// ---------------------------------------------------------------------------
+function render() {
+  resize();
+
+  if (vid.readyState >= 2 && vid.videoWidth) {
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, vid);
+    haveFrame = true;
+  }
+
+  if (haveFrame) {
+    gl.uniform1f(U.uYaw, yaw);
+    gl.uniform1f(U.uPitch, pitch);
+    gl.uniform1f(U.uHfov, hfov);
+    gl.uniform1f(U.uAspect, cv.width / cv.height);
+    gl.uniform1f(U.uEye, eye);
+    gl.uniform1f(U.uFlipX, flip);
+    gl.uniform1i(U.uProj, proj);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+  } else {
+    gl.clearColor(0.047, 0.051, 0.063, 1);
+    gl.clear(gl.COLOR_BUFFER_BIT);
+  }
+
+  updateStats();
+  requestAnimationFrame(render);
+}
+requestAnimationFrame(render);
+
+// ---------------------------------------------------------------------------
+// Mouse: look (drag), zoom (wheel), click (open / play-pause)
+// ---------------------------------------------------------------------------
+let dragging = false, moved = false, sx = 0, sy = 0, lx = 0, ly = 0;
+
+cv.addEventListener('pointerdown', e => {
+  dragging = true; moved = false;
+  sx = lx = e.clientX; sy = ly = e.clientY;
+  cv.setPointerCapture(e.pointerId);
+});
+
+cv.addEventListener('pointermove', e => {
+  if (!dragging) return;
+  if (Math.abs(e.clientX - sx) + Math.abs(e.clientY - sy) > 6) moved = true;
+  const k = hfov / cv.clientHeight;          // slower pan when zoomed in
+  yaw   -= (e.clientX - lx) * k;
+  pitch -= (e.clientY - ly) * k;             // vertical no longer inverted
+  pitch  = Math.max(-1.55, Math.min(1.55, pitch));
+  lx = e.clientX; ly = e.clientY;
+});
+
+cv.addEventListener('pointerup', () => {
+  dragging = false;
+  if (moved) return;                          // it was a drag, not a click
+  if (!loaded) file.click();                  // no video yet -> pick one
+  else togglePlay();                          // video loaded -> play / pause
+});
+
+cv.addEventListener('wheel', e => {
+  e.preventDefault();
+  hfov *= Math.exp(e.deltaY * 0.0012);
+  hfov  = Math.max(HFOV_MIN, Math.min(HFOV_MAX, hfov));
+}, { passive: false });
+
+// ---------------------------------------------------------------------------
+// Controls
+// ---------------------------------------------------------------------------
+const file    = document.getElementById('file');
+const playBtn = document.getElementById('play');
+const seek    = document.getElementById('seek');
+const timeEl  = document.getElementById('time');
+const vol      = document.getElementById('vol');
+const emptyEl = document.getElementById('empty');
+
+function togglePlay() { vid.paused ? vid.play() : vid.pause(); }
+
+file.addEventListener('change', e => {
+  const f = e.target.files[0];
+  if (!f) return;
+  haveFrame = false; loaded = true;
+  resetVF();
+  vid.src = URL.createObjectURL(f);
+  vid.load();
+  emptyEl.style.display = 'none';
+});
+
+playBtn.addEventListener('click', togglePlay);
+vid.addEventListener('play',  () => playBtn.innerHTML = '&#10074;&#10074;');
+vid.addEventListener('pause', () => playBtn.innerHTML = '&#9654;');
+vol.addEventListener('input', () => vid.volume = parseFloat(vol.value));
+
+const fmt = s => {
+  if (!isFinite(s)) return '0:00';
+  s = Math.floor(s);
+  return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
+};
+
+vid.addEventListener('timeupdate', () => {
+  if (!vid.duration) return;
+  seek.value = vid.currentTime / vid.duration;
+  timeEl.textContent = fmt(vid.currentTime) + ' / ' + fmt(vid.duration);
+});
+seek.addEventListener('input', () => {
+  if (vid.duration) vid.currentTime = seek.value * vid.duration;
+});
+
+function recenter() { yaw = 0; pitch = 0; hfov = HFOV_DEF; }
+document.getElementById('reset').addEventListener('click', recenter);
+document.getElementById('proj').addEventListener('change', e => proj = parseInt(e.target.value));
+document.getElementById('eye').addEventListener('change',  e => eye  = parseInt(e.target.value));
+document.getElementById('flip').addEventListener('change', e => flip = e.target.checked ? 1 : 0);
+
+window.addEventListener('keydown', e => {
+  if (e.code === 'Space') { e.preventDefault(); togglePlay(); }
+  else if (e.key === 'r' || e.key === 'R') recenter();
+});
+
+// ---------------------------------------------------------------------------
+// Dev stats: render FPS + dropped video frames (the telling one)
+// ---------------------------------------------------------------------------
+const statsTxt = document.getElementById('statsTxt');
+let frames = 0, tPrev = performance.now(), fps = 0;
+
+function playbackQuality() {
+  if (vid.getVideoPlaybackQuality) {
+    const q = vid.getVideoPlaybackQuality();
+    return { dropped: q.droppedVideoFrames, total: q.totalVideoFrames };
+  }
+  if ('webkitDroppedFrameCount' in vid) {
+    return { dropped: vid.webkitDroppedFrameCount, total: vid.webkitDecodedFrameCount };
+  }
+  return { dropped: 0, total: 0 };
+}
+
+// Safari exposes no dropped-frame counter for a texture-only video, but
+// requestVideoFrameCallback still fires once per *presented* frame with
+// metadata. If the media time advances by N frame-intervals while only M
+// frames were presented, N - M frames were dropped -> a usable estimate.
+let vfDropped = 0, vfPrevMedia = -1, vfPrevPres = 0, vfFrameInt = Infinity, vfActive = false;
+
+function resetVF() { vfDropped = 0; vfPrevMedia = -1; vfPrevPres = 0; vfFrameInt = Infinity; }
+
+function onVideoFrame(now, m) {
+  vfActive = true;
+  if (vfPrevMedia >= 0) {
+    const dM = m.mediaTime - vfPrevMedia;
+    if (dM > 1e-4 && dM < 1) {                        // normal advance (skip seeks/pauses)
+      vfFrameInt = Math.min(vfFrameInt, dM);          // tightest gap seen = one frame
+      const content   = Math.round(dM / vfFrameInt);  // frames of media that elapsed
+      const presented = m.presentedFrames - vfPrevPres;
+      if (content > presented) vfDropped += content - presented;
+    }
+  }
+  vfPrevMedia = m.mediaTime;
+  vfPrevPres  = m.presentedFrames;
+  vid.requestVideoFrameCallback(onVideoFrame);
+}
+if (vid.requestVideoFrameCallback) vid.requestVideoFrameCallback(onVideoFrame);
+
+function updateStats() {
+  frames++;
+  const now = performance.now();
+  if (now - tPrev < 500) return;
+  fps = Math.round(frames * 1000 / (now - tPrev));
+  frames = 0; tPrev = now;
+
+  const q    = playbackQuality();
+  const fovD = Math.round(hfov * 180 / Math.PI);
+  let drop;
+  if (q.total)                                        // native counter (Chrome, Firefox)
+    drop = 'dropped <b>' + q.dropped + '</b>/' + q.total + ' (' + (q.dropped / q.total * 100).toFixed(1) + '%)';
+  else if (vfActive)                                  // rVFC estimate (Safari, texture-only)
+    drop = 'dropped <b>~' + vfDropped + '</b> (est.)';
+  else
+    drop = 'dropped <b>n/a</b>';
+  statsTxt.innerHTML =
+    '<b>' + fps + '</b> fps &middot; fov <b>' + fovD + '</b>&deg; &middot; ' + drop;
+}
+</script>
+</body>
+</html>
