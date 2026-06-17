@@ -343,6 +343,7 @@
         <option value="0" selected>VR180 fisheye</option>
         <option value="1">VR180 equirect</option>
         <option value="2">360&deg; mono</option>
+        <option value="3">360&deg; SBS</option>
       </select>
     </div>
     <div class="set-row">
@@ -419,10 +420,15 @@ void main() {
     float lat = asin(clamp(d.y, -1.0, 1.0));
     uv = vec2(((lon + PI * 0.5) / PI) * 0.5, (lat + PI * 0.5) / PI);
 
-  } else {                          // equirectangular 360 mono
+  } else if (uProj == 2) {          // equirectangular 360 mono (full width)
     float lon = atan(d.x, d.z);
     float lat = asin(clamp(d.y, -1.0, 1.0));
     uv = vec2((lon + PI) / (2.0 * PI), (lat + PI * 0.5) / PI);
+
+  } else {                          // equirectangular 360, side-by-side (half width per eye)
+    float lon = atan(d.x, d.z);
+    float lat = asin(clamp(d.y, -1.0, 1.0));
+    uv = vec2(((lon + PI) / (2.0 * PI)) * 0.5, (lat + PI * 0.5) / PI);
   }
 
   if (uFlipX > 0.5) uv.x = (uProj == 2) ? (1.0 - uv.x) : (0.5 - uv.x);
