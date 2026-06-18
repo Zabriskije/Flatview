@@ -5,20 +5,20 @@
 <title>Flatview</title>
 <meta http-equiv="content-type" content="text/html; charset=utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="description" content="TODO">
+<meta name="description" content="TBD">
 <meta name="color-scheme" content="dark">
 <meta name="robots" content="follow">
 
 <!-- Favicon -->
-<link rel="icon" sizes="any" href="favicon.png"> <!-- TODO 512x512px -->
-<link rel="apple-touch-icon" href="apple-touch-icon.png"> <!-- TODO 180x180px -->
+<link rel="icon" sizes="any" href="favicon.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
 
 <!-- Sharing -->
 <meta property="og:type" content="website">
-<meta property="og:url" content="https://TODO">
+<meta property="og:url" content="https://TBD">
 <meta property="og:title" content="Flatview">
-<meta property="og:image" content="https://TODO/og-image.jpg">
-<meta property="og:description" content="TODO">
+<meta property="og:image" content="https://TBD/og-image.jpg">
+<meta property="og:description" content="TBD">
 <meta property="og:locale" content="en_US">
 <meta name="apple-mobile-web-app-title" content="Flatview">
 <meta name="application-name" content="Flatview">
@@ -26,7 +26,7 @@
 <style>
   :root {
     color-scheme: dark;
-    --bg:    #0a0a0a;
+    --bg:    #0b0b0b;
     --fg:    #e4e4e4;               /* Icons */
     --dim:   #a2a2a2;               /* Text */
     --mut:   #a2a2a2;               /* Timer */
@@ -106,6 +106,8 @@
   }
   /* Hierarchy is carried by color only (headers brighter, body dimmer);
      no caps and no extra weight for now. */
+  .guide .head { display: flex; flex-direction: column; gap: 8px; }
+  .guide .logo { width: 32px; height: 32px; display: block; border-radius: 8px; }
   .guide h1 { font-size: 18px; font-weight: 400; color: var(--fg); }
   .guide section { display: flex; flex-direction: column; gap: 8px; }
   .guide h2 { font-size: 13px; font-weight: 400; color: var(--fg); }
@@ -355,7 +357,10 @@
 
   <div id="empty">
     <div class="guide">
-      <h1>Flatview</h1>
+      <header class="head">
+        <img class="logo" src="favicon.png" alt="Flatview" width="32" height="32">
+        <h1>Flatview</h1>
+      </header>
 
       <section>
         <h2>Open a video</h2>
