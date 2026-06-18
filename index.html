@@ -10,8 +10,8 @@
 <meta name="robots" content="follow">
 
 <!-- Favicon -->
-<link rel="icon" sizes="any" href="favicon.png">
-<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="icon" type="image/png" href="favicon.png">
+<link rel="apple-touch-icon" href="favios.png">
 
 <!-- Sharing -->
 <meta property="og:type" content="website">
@@ -285,6 +285,9 @@
     position: absolute;
     left: 0;
     bottom: calc(50% + 9px);
+    /* Above the preview box so the timer is always painted over it and its
+       shadow — the cursor time stays crisp even with the box sitting close. */
+    z-index: 1;
     transform: translateX(calc(var(--tx, 0px) - 50%));
     color: var(--fg);
     font-size: 10px;
@@ -297,6 +300,34 @@
     transition: opacity .1s ease;
   }
   #seektip.show { opacity: 1; }
+
+  /* Frame preview that tracks the cursor over the timeline (hover + drag),
+     stacked just above the time readout. The decoded frame is reprojected
+     through the same shader as the main view (own WebGL context) so it reads
+     as a flat thumbnail, not the raw fisheye/stereo packing. --px (px from the
+     left of the track) drives X; clamped in JS so the wider box never spills
+     past the track ends. */
+  #seekprev {
+    position: absolute;
+    left: 0;
+    /* Sits just above the time readout. The timer is given a higher stacking
+       order (see #seektip z-index) so it always paints over the box and its
+       shadow; the tight, faint shadow keeps any residual tint minimal. */
+    bottom: calc(50% + 24px);
+    transform: translateX(calc(var(--px, 0px) - 50%));
+    width: 160px;
+    height: 90px;
+    border-radius: 8px;
+    overflow: hidden;
+    border: 1px solid var(--line);
+    background: #000;
+    box-shadow: 0 5px 14px rgba(0,0,0,.3);
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity .1s ease;
+  }
+  #seekprev.show { opacity: 1; }
+  #seekprev canvas { width: 100%; height: 100%; display: block; }
 
   #time {
     flex: 0 0 auto;
@@ -441,6 +472,7 @@
 
     <div id="seekwrap">
       <input id="seek" class="range" type="range" min="0" max="1" step="0.0001" value="0" style="--p:0">
+      <div id="seekprev" aria-hidden="true"><canvas id="pcanvas" width="160" height="90"></canvas></div>
       <div id="seektip" aria-hidden="true">0:00</div>
     </div>
 
@@ -503,6 +535,10 @@
       <input id="flip" type="checkbox">
     </div>
     <div class="set-row check">
+      <span>Preview</span>
+      <input id="thumbs" type="checkbox">
+    </div>
+    <div class="set-row check">
       <span>Autoplay</span>
       <input id="autoplay" type="checkbox">
     </div>
@@ -511,6 +547,9 @@
 
 <input id="file" type="file" accept="video/*" style="display:none">
 <video id="vid" crossorigin="anonymous" playsinline style="display:none"></video>
+<!-- Second, silent decoder used only to grab still frames for the timeline
+     preview at hover/scrub positions. Never played; only seeked. -->
+<video id="pvid" muted playsinline preload="auto" crossorigin="anonymous" style="display:none"></video>
 
 <script>
 // ---------------------------------------------------------------------------
@@ -645,12 +684,13 @@ gl.uniform1i(U.uTex, 0);
 // ---------------------------------------------------------------------------
 // View state
 // ---------------------------------------------------------------------------
-const HFOV_MIN = 80  * Math.PI / 180; // Most zoomed in
+const HFOV_MIN = 76  * Math.PI / 180; // Most zoomed in
 const HFOV_DEF = 120 * Math.PI / 180; // Default / recenter zoom
-const HFOV_MAX = 160 * Math.PI / 180; // Most zoomed out
+const HFOV_MAX = 152 * Math.PI / 180; // Most zoomed out
 
 let yaw = 0, pitch = 0, hfov = HFOV_DEF;
 let proj = 0, stereo = 1, eye = 0, flip = 0, autoplay = 0; // Stereo: 0 mono, 1 SBS, 2 over-under
+let preview = 0; // Timeline frame preview on hover/scrub; off by default
 let haveFrame = false, loaded = false;
 
 const vid = document.getElementById('vid');
@@ -785,6 +825,7 @@ function loadFile(f) {
   timeEl.textContent = '0:00 / 0:00';
   vid.src = curURL;
   vid.load();
+  pPreviewReset(curURL);
   // Autoplay: call play() explicitly rather than relying on the `autoplay`
   // attribute. The load is driven by a user gesture (file pick / drop), so this
   // satisfies the browser autoplay policy even for clips with audio. If the
@@ -863,7 +904,7 @@ seek.addEventListener('input', () => {
   seek.style.setProperty('--p', (seek.value * 100).toFixed(2));
   // While dragging, drive the time label from the same value as the thumb and
   // the fill so all three move as one — no relative lag against each other.
-  if (seeking) seektipAt(+seek.value);
+  if (seeking) { seektipAt(+seek.value); pPos(+seek.value); pPreviewAt(+seek.value); }
 });
 
 // Time readout over the timeline. Two cases share one positioner but differ in
@@ -888,16 +929,20 @@ seek.addEventListener('pointerenter', e => {
   hovering = true;
   seekRect = seek.getBoundingClientRect();
   seektip.classList.add('show');
-  seektipAt((e.clientX - seekRect.left - thumbHalf) / (seekRect.width - thumbHalf * 2));
+  const frac = (e.clientX - seekRect.left - thumbHalf) / (seekRect.width - thumbHalf * 2);
+  seektipAt(frac);
+  pShow(); pPos(frac); pPreviewAt(frac);
 });
 seek.addEventListener('pointermove', e => {
   if (seeking) return;            // during a drag the input event drives the label
   if (!seekRect) seekRect = seek.getBoundingClientRect();
-  seektipAt((e.clientX - seekRect.left - thumbHalf) / (seekRect.width - thumbHalf * 2));
+  const frac = (e.clientX - seekRect.left - thumbHalf) / (seekRect.width - thumbHalf * 2);
+  seektipAt(frac);
+  pPos(frac); pPreviewAt(frac);
 });
 seek.addEventListener('pointerleave', () => {
   hovering = false;
-  if (!seeking) seektip.classList.remove('show');
+  if (!seeking) { seektip.classList.remove('show'); pHide(); }
 });
 seek.addEventListener('pointerdown', () => {
   if (!vid.duration) return;
@@ -905,12 +950,212 @@ seek.addEventListener('pointerdown', () => {
   seekRect = seek.getBoundingClientRect();
   seektip.classList.add('show');
   seektipAt(+seek.value);
+  pShow(); pPos(+seek.value); pPreviewAt(+seek.value);
 });
 window.addEventListener('pointerup', () => {
   if (!seeking) return;
   seeking = false;
-  if (!hovering) seektip.classList.remove('show');
+  if (!hovering) { seektip.classList.remove('show'); pHide(); }
 });
+
+// ---------------------------------------------------------------------------
+// Timeline frame preview (lazy, bucketed, reprojected)
+// ---------------------------------------------------------------------------
+// The hover/scrub box shows the frame at the cursor, but a <video> only ever
+// holds its own currentTime, so the frame must be decoded from a *second*,
+// silent video by seeking it. Seeking a high-res VR clip is expensive, so the
+// cost is contained three ways:
+//   1. Quantize the timeline into N "stops" (adaptive: ~1 every 2s, 20..100).
+//      The cursor snaps to the nearest stop, so a sweep triggers a handful of
+//      decodes, not one per pixel.
+//   2. Cache each stop once. Re-visiting a stop is then free. Frames are
+//      downscaled on decode (PV_MAX long side) so caching ~dozens of them
+//      costs MB, not the GB a full-res 8K frame each would.
+//   3. Single-flight + coalescing: while a seek is in flight, later moves only
+//      update the *target*; on completion we jump straight to the latest one,
+//      skipping every stop flown over in between.
+// Cached stops draw instantly even mid-seek. The decoded frame is reprojected
+// through the same shader as the main view (its own GL context) using the live
+// orientation, so it always matches what you're looking at.
+const pcanvas  = document.getElementById('pcanvas');
+const seekprev = document.getElementById('seekprev');
+const pvid     = document.getElementById('pvid');
+const pgl = pcanvas.getContext('webgl2', { antialias: false, alpha: false });
+
+let pProg, pVao, pTex, pglReady = false;
+const pU = {};
+if (pgl) {
+  const pcompile = (type, src) => {
+    const s = pgl.createShader(type);
+    pgl.shaderSource(s, src);
+    pgl.compileShader(s);
+    if (!pgl.getShaderParameter(s, pgl.COMPILE_STATUS)) console.error(pgl.getShaderInfoLog(s));
+    return s;
+  };
+  pProg = pgl.createProgram();
+  pgl.attachShader(pProg, pcompile(pgl.VERTEX_SHADER, VS));
+  pgl.attachShader(pProg, pcompile(pgl.FRAGMENT_SHADER, FS));
+  pgl.linkProgram(pProg);
+  pgl.useProgram(pProg);
+
+  pVao = pgl.createVertexArray();
+  pgl.bindVertexArray(pVao);
+  const pvbo = pgl.createBuffer();
+  pgl.bindBuffer(pgl.ARRAY_BUFFER, pvbo);
+  pgl.bufferData(pgl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), pgl.STATIC_DRAW);
+  const pa = pgl.getAttribLocation(pProg, 'aPos');
+  pgl.enableVertexAttribArray(pa);
+  pgl.vertexAttribPointer(pa, 2, pgl.FLOAT, false, 0, 0);
+
+  pTex = pgl.createTexture();
+  pgl.bindTexture(pgl.TEXTURE_2D, pTex);
+  pgl.texParameteri(pgl.TEXTURE_2D, pgl.TEXTURE_MIN_FILTER, pgl.LINEAR);
+  pgl.texParameteri(pgl.TEXTURE_2D, pgl.TEXTURE_MAG_FILTER, pgl.LINEAR);
+  pgl.texParameteri(pgl.TEXTURE_2D, pgl.TEXTURE_WRAP_S, pgl.CLAMP_TO_EDGE);
+  pgl.texParameteri(pgl.TEXTURE_2D, pgl.TEXTURE_WRAP_T, pgl.CLAMP_TO_EDGE);
+  ['uYaw','uPitch','uHfov','uAspect','uEye','uFlipX','uProj','uStereo','uTex']
+    .forEach(n => pU[n] = pgl.getUniformLocation(pProg, n));
+  pgl.uniform1i(pU.uTex, 0);
+  pglReady = true;
+}
+
+const PV_MAX       = 640; // raw frame downscaled to this long side before caching
+const PV_CACHE_CAP = 50;  // LRU cap on decoded stops (memory guard); matches max pN()
+
+const pCache = new Map(); // bucket -> ImageBitmap (downscaled raw frame), MRU last
+let pBusy = false;        // a preview seek is in flight
+let pWant = null;         // latest requested bucket (single-flight target)
+let pSeekTo = -1;         // bucket the in-flight seek is decoding
+let pvidReady = false;    // preview video has a decodable frame
+
+// Adaptive stop count: ~1 every 60s, floored at 20 (short clips stay granular)
+// and capped at 50 (long clips don't decode more than the bar usefully shows).
+function pN() {
+  const d = vid.duration;
+  if (!isFinite(d) || d <= 0) return 0;
+  return Math.max(20, Math.min(50, Math.round(d / 60)));
+}
+function pBucketOf(frac) {
+  const N = pN();
+  if (!N) return -1;
+  return Math.round(Math.max(0, Math.min(1, frac)) * (N - 1));
+}
+function pBucketTime(b) {
+  const N = pN();
+  return N <= 1 ? 0 : (b / (N - 1)) * vid.duration;
+}
+
+function pDownscale(w, h) {
+  if (!w || !h) return [PV_MAX, PV_MAX];
+  const s = Math.min(1, PV_MAX / Math.max(w, h));
+  return [Math.max(1, Math.round(w * s)), Math.max(1, Math.round(h * s))];
+}
+function pCacheSet(b, bmp) {
+  const old = pCache.get(b);
+  if (old && old !== bmp) { try { old.close(); } catch (e) {} }
+  pCache.delete(b);            // re-insert as MRU
+  pCache.set(b, bmp);
+  while (pCache.size > PV_CACHE_CAP) {
+    const k = pCache.keys().next().value; // oldest
+    const v = pCache.get(k);
+    pCache.delete(k);
+    if (v) { try { v.close(); } catch (e) {} }
+  }
+}
+function pCacheTouch(b) {
+  const v = pCache.get(b);
+  if (v !== undefined) { pCache.delete(b); pCache.set(b, v); }
+}
+
+function presize() {
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const w = Math.round(pcanvas.clientWidth  * dpr);
+  const h = Math.round(pcanvas.clientHeight * dpr);
+  if (pcanvas.width !== w || pcanvas.height !== h) {
+    pcanvas.width = w; pcanvas.height = h;
+    pgl.viewport(0, 0, w, h);
+  }
+}
+
+// Reproject a cached frame for the current orientation into the preview canvas.
+function pDraw(b) {
+  const bmp = pCache.get(b);
+  if (!bmp) return;
+  pCacheTouch(b);
+  presize();
+  pgl.useProgram(pProg);
+  pgl.bindVertexArray(pVao);
+  pgl.activeTexture(pgl.TEXTURE0);
+  pgl.bindTexture(pgl.TEXTURE_2D, pTex);
+  pgl.texImage2D(pgl.TEXTURE_2D, 0, pgl.RGBA, pgl.RGBA, pgl.UNSIGNED_BYTE, bmp);
+  pgl.uniform1f(pU.uYaw, yaw);
+  pgl.uniform1f(pU.uPitch, pitch);
+  pgl.uniform1f(pU.uHfov, hfov);
+  pgl.uniform1f(pU.uAspect, pcanvas.width / pcanvas.height);
+  pgl.uniform1f(pU.uEye, eye);
+  pgl.uniform1f(pU.uFlipX, flip);
+  pgl.uniform1i(pU.uProj, proj);
+  pgl.uniform1i(pU.uStereo, stereo);
+  pgl.drawArrays(pgl.TRIANGLES, 0, 3);
+}
+
+function pStartSeek() {
+  if (!pvidReady || pBusy || pWant == null) return;
+  if (pCache.has(pWant)) { pDraw(pWant); return; }
+  pBusy = true;
+  pSeekTo = pWant;
+  try { pvid.currentTime = pBucketTime(pWant); } catch (e) { pBusy = false; }
+}
+
+pvid.addEventListener('loadeddata', () => { pvidReady = true; if (pWant != null) pStartSeek(); });
+pvid.addEventListener('seeked', async () => {
+  const b = pSeekTo;
+  try {
+    const [rw, rh] = pDownscale(pvid.videoWidth, pvid.videoHeight);
+    const bmp = await createImageBitmap(pvid, { resizeWidth: rw, resizeHeight: rh, resizeQuality: 'medium' });
+    pCacheSet(b, bmp);
+  } catch (e) {}
+  pBusy = false;
+  if (pWant == null) return;
+  // Draw the stop the cursor is on now if we have it; otherwise chase the
+  // latest target, skipping every stop swept over while this decode ran.
+  if (pCache.has(pWant)) pDraw(pWant);
+  else pStartSeek();
+});
+
+// Called from the hover/scrub handlers with the cursor fraction along the bar.
+function pPreviewAt(frac) {
+  if (!preview || !pglReady || !vid.duration) return;
+  const b = pBucketOf(frac);
+  if (b < 0) return;
+  pWant = b;
+  if (pCache.has(b)) pDraw(b);   // instant — no seek
+  else if (!pBusy) pStartSeek(); // else coalesce into the in-flight seek
+}
+
+function pPos(frac) {
+  if (!seekRect) return;
+  frac = Math.max(0, Math.min(1, frac));
+  const x = thumbHalf + frac * (seekRect.width - thumbHalf * 2);
+  const half = (seekprev.offsetWidth || 160) / 2;
+  const cx = Math.max(half, Math.min(seekRect.width - half, x));
+  seekprev.style.setProperty('--px', cx + 'px');
+}
+function pShow() { if (preview && pglReady && vid.duration) seekprev.classList.add('show'); }
+function pHide() { seekprev.classList.remove('show'); }
+
+// Reset on a new clip: drop cached frames, repoint the preview decoder. The
+// second decoder is only spun up when the preview is actually enabled — with
+// it off (the default) we don't pay for a second high-res video at all.
+function pPreviewReset(url) {
+  for (const v of pCache.values()) { try { v.close(); } catch (e) {} }
+  pCache.clear();
+  pBusy = false; pWant = null; pSeekTo = -1; pvidReady = false;
+  pHide();
+  if (pgl) { pgl.clearColor(0, 0, 0, 1); pgl.clear(pgl.COLOR_BUFFER_BIT); }
+  if (url && preview) { pvid.src = url; pvid.load(); }
+  else { pvid.removeAttribute('src'); pvid.load(); } // release any prior decoder
+}
 
 function recenter() { yaw = 0; pitch = 0; hfov = HFOV_DEF; }
 document.getElementById('open').addEventListener('click', () => file.click());
@@ -920,6 +1165,17 @@ document.getElementById('stereo').addEventListener('change', e => { stereo = par
 document.getElementById('eye').addEventListener('change',  e => { eye  = parseInt(e.target.value); saveSettings(); });
 document.getElementById('flip').addEventListener('change', e => { flip = e.target.checked ? 1 : 0; saveSettings(); });
 document.getElementById('autoplay').addEventListener('change', e => { autoplay = e.target.checked ? 1 : 0; saveSettings(); });
+document.getElementById('thumbs').addEventListener('change', e => {
+  preview = e.target.checked ? 1 : 0;
+  if (preview) {
+    // Spin up the preview decoder now if a clip is open but it wasn't loaded
+    // (feature was off when the clip was opened).
+    if (curURL && !pvid.src) { pvid.src = curURL; pvid.load(); }
+  } else {
+    pHide();                         // hide immediately if turned off mid-hover
+  }
+  saveSettings();
+});
 
 // ---------------------------------------------------------------------------
 // Persistence: remember the panel settings + volume/mute across sessions.
@@ -930,7 +1186,7 @@ const SETTINGS_KEY = 'flatview.settings';
 function saveSettings() {
   try {
     localStorage.setItem(SETTINGS_KEY, JSON.stringify({
-      proj, stereo, eye, flip, autoplay, volume: vid.volume, muted: vid.muted
+      proj, stereo, eye, flip, autoplay, preview, volume: vid.volume, muted: vid.muted
     }));
   } catch (e) {}
 }
@@ -953,6 +1209,7 @@ function saveSettings() {
   if (Number.isInteger(s.eye))  { eye  = s.eye;  document.getElementById('eye').value  = String(eye); }
   if (typeof s.flip === 'number')     { flip = s.flip ? 1 : 0;     document.getElementById('flip').checked = !!flip; }
   if (typeof s.autoplay === 'number') { autoplay = s.autoplay ? 1 : 0; document.getElementById('autoplay').checked = !!autoplay; }
+  if (typeof s.preview === 'number')  { preview = s.preview ? 1 : 0;   document.getElementById('thumbs').checked = !!preview; }
 
   if (typeof s.volume === 'number' && isFinite(s.volume)) {
     vid.volume = Math.max(0, Math.min(1, s.volume));
