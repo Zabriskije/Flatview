@@ -167,27 +167,17 @@
     pointer-events: auto;
   }
 
-  /* Before a video is loaded only Open works.
-     Everything else is dimmed to --off and inert. */
+  /* Before a video is loaded everything stays active except the controls with
+     nothing to act on: play, the seek bar, and the time readout are dimmed to
+     --off and made inert. */
   body.no-video #play,
-  body.no-video #mute,
-  body.no-video #recenter,
-  body.no-video #fs,
-  body.no-video #gear,
   body.no-video #time { color: var(--off); }
 
-  body.no-video #seek::-webkit-slider-thumb,
-  body.no-video #vol::-webkit-slider-thumb { background: var(--off); }
-  body.no-video #seek::-moz-range-thumb,
-  body.no-video #vol::-moz-range-thumb     { background: var(--off); }
-  body.no-video #vol { background: var(--track); }
+  body.no-video #seek::-webkit-slider-thumb { background: var(--off); }
+  body.no-video #seek::-moz-range-thumb     { background: var(--off); }
 
   body.no-video #play,
-  body.no-video #seek,
-  body.no-video #volwrap,
-  body.no-video #recenter,
-  body.no-video #fs,
-  body.no-video #gear { pointer-events: none; }
+  body.no-video #seek { pointer-events: none; }
 
   /* Icon buttons */
   .ic {
@@ -886,11 +876,10 @@ document.addEventListener('fullscreenchange', () => {
 });
 
 window.addEventListener('keydown', e => {
-  // Open works anytime; every other shortcut needs a loaded video, matching the
-  // bar where only Open is active before a clip is loaded.
-  if (e.key === 'o' || e.key === 'O') { file.click(); return; }
-  if (!loaded) return;
-  if (e.code === 'Space') { e.preventDefault(); togglePlay(); }
+  // Play needs a loaded clip; every other shortcut works even on the start
+  // screen, matching the bar where only play/seek/time are inert with no video.
+  if (e.code === 'Space') { e.preventDefault(); if (loaded) togglePlay(); return; }
+  if (e.key === 'o' || e.key === 'O') file.click();
   else if (e.key === 'r' || e.key === 'R') recenter();
   else if (e.key === 'm' || e.key === 'M') toggleMute();
   else if (e.key === 'f' || e.key === 'F') toggleFullscreen();
