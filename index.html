@@ -82,10 +82,13 @@
     position: absolute;
     inset: 0;
     display: flex;
-    align-items: center;
-    justify-content: center;
-    pointer-events: none;
-    padding: 24px;
+    /* Scroll-safe fallback: if the guide is ever taller than the space, it
+       scrolls instead of being clipped (see the margin:auto note on .guide). */
+    overflow: auto;
+    /* Reserve the bar's real footprint (--bar-space, set from JS) plus a fixed
+       breathing gap, so the guide is centered in the room *above* the floating
+       bar and never slides under it. */
+    padding: 24px 24px calc(var(--bar-space, 64px) + 80px);
   }
   body.loaded #empty { display: none; }
 
@@ -94,7 +97,11 @@
     flex-direction: column;
     gap: 20px;
     width: 100%;
-    max-width: 460px;
+    max-width: 280px;
+    /* margin:auto centers in the flex parent and, unlike align-items:center,
+       stays scroll-safe: when the guide is taller than the available space the
+       top stays reachable (scrollable) instead of being clipped off-screen. */
+    margin: auto;
     text-align: left;
   }
   /* Hierarchy is carried by color only (headers brighter, body dimmer);
@@ -354,18 +361,18 @@
         <h2>Open a video</h2>
         <div class="row">
           <svg class="gi" viewBox="0 0 24 24" fill="currentColor"><g><path d="m12 2l.117.007a1 1 0 0 1 .876.876L13 3v4l.005.15a2 2 0 0 0 1.838 1.844L15 9h4l.117.007a1 1 0 0 1 .876.876L20 10v9a3 3 0 0 1-2.824 2.995L17 22H7a3 3 0 0 1-2.995-2.824L4 19V5a3 3 0 0 1 2.824-2.995L7 2zm0 9l-.09.004l-.058.007l-.118.025l-.105.035l-.113.054l-.111.071a1 1 0 0 0-.112.097l-2.5 2.5a1 1 0 0 0 0 1.414l.094.083a1 1 0 0 0 1.32-.083l.793-.793V18a1 1 0 0 0 2 0v-3.585l.793.792a1 1 0 0 0 1.414-1.414l-2.5-2.5l-.082-.073l-.104-.074l-.098-.052l-.11-.044l-.112-.03l-.126-.017z"/><path d="M19 7h-4l-.001-4.001z"/></g></svg>
-          <span>Click the icon in the bar below, or drag here a video</span>
+          <span>Click the icon in the bar below,<br>or drop the file in this window</span>
         </div>
       </section>
 
       <section>
-        <h2>Look around</h2>
+        <h2>Navigation</h2>
         <div class="row">
           <svg class="gi" viewBox="0 0 24 24" fill="currentColor"><path d="M11 13H5.875l1.1 1.075q.3.3.3.725t-.3.725t-.725.3t-.725-.3L2.7 12.7q-.15-.15-.213-.325T2.426 12t.063-.375t.212-.325l2.825-2.825q.3-.3.713-.3t.712.3t.3.713t-.3.712L5.85 11H11V5.85L9.875 6.975q-.3.3-.7.288t-.7-.313t-.3-.712t.3-.713L11.3 2.7q.15-.15.325-.213T12 2.425t.375.062t.325.213l2.85 2.85q.3.3.3.7t-.3.7t-.713.3t-.712-.3L13 5.85V11h5.125l-1.1-1.075q-.3-.3-.3-.725t.3-.725t.725-.3t.725.3L21.3 11.3q.15.15.213.325t.062.375t-.062.375t-.213.325l-2.85 2.85q-.3.3-.7.288t-.7-.313t-.3-.712t.3-.713l1.1-1.1H13v5.125l1.075-1.1q.3-.3.725-.3t.725.3t.3.725t-.3.725L12.7 21.3q-.15.15-.325.213t-.375.062t-.375-.062t-.325-.213l-2.85-2.85q-.3-.3-.287-.712t.312-.713t.713-.3t.712.3L11 18.15z"/></svg>
-          <span>Drag to look around</span>
+          <span>Drag the video to look around</span>
         </div>
         <div class="row">
-          <svg class="gi" viewBox="0 0 24 24" fill="currentColor"><path d="M15 9a6 6 0 0 1 4.891 9.476l2.816 2.817a1 1 0 0 1-1.32 1.497l-.094-.083l-2.817-2.816a6 6 0 0 1-9.472-4.666L9 15l.004-.225A6 6 0 0 1 15 9m0 3a1 1 0 0 0-.993.883L14 13v1h-1l-.117.007a1 1 0 0 0 0 1.986L13 16h1v1l.007.117a1 1 0 0 0 1.986 0L16 17v-1h1l.117-.007a1 1 0 0 0 0-1.986L17 14h-1v-1l-.007-.117A1 1 0 0 0 15 12M3 14a1 1 0 0 1 .993.883L4 15v1a1 1 0 0 0 .883.993L5 17h1a1 1 0 0 1 .117 1.993L6 19H5a3 3 0 0 1-2.995-2.824L2 16v-1a1 1 0 0 1 1-1m0-5a1 1 0 0 1 .993.883L4 10v1a1 1 0 0 1-1.993.117L2 11v-1a1 1 0 0 1 1-1m3-7a1 1 0 0 1 .117 1.993L6 4H5a1 1 0 0 0-.993.883L4 5v1a1 1 0 0 1-1.993.117L2 6V5a3 3 0 0 1 2.824-2.995L5 2zm5 0a1 1 0 0 1 .117 1.993L11 4h-1a1 1 0 0 1-.117-1.993L10 2zm5 0a3 3 0 0 1 2.995 2.824L19 5v1a1 1 0 0 1-1.993.117L17 6V5a1 1 0 0 0-.883-.993L16 4h-1a1 1 0 0 1-.117-1.993L15 2z"/></svg>
+          <svg class="gi" viewBox="0 0 256 256" fill="currentColor"><path fill="currentColor" d="M144 16h-32a64.07 64.07 0 0 0-64 64v96a64.07 64.07 0 0 0 64 64h32a64.07 64.07 0 0 0 64-64V80a64.07 64.07 0 0 0-64-64m2.34 146.34a8 8 0 0 1 11.32 11.32l-24 24a8 8 0 0 1-11.32 0l-24-24a8 8 0 0 1 11.32-11.32L120 172.69V83.31l-10.34 10.35a8 8 0 0 1-11.32-11.32l24-24a8 8 0 0 1 11.32 0l24 24a8 8 0 0 1-11.32 11.32L136 83.31v89.38Z"/></svg>
           <span>Scroll to zoom in and out</span>
         </div>
       </section>
@@ -374,7 +381,7 @@
         <h2>Playback</h2>
         <div class="row">
           <svg class="gi" viewBox="0 0 24 24" fill="currentColor"><path d="M12 8q-1.65 0-2.825 1.175T8 12q0 1.125.563 2.075t1.562 1.475q.4.2.563.587t-.013.788q-.175.35-.525.525t-.7 0q-1.575-.75-2.512-2.225T6 12q0-2.5 1.75-4.25T12 6q1.775 0 3.263.938T17.475 9.5q.15.35-.012.7t-.513.5q-.4.175-.8 0t-.6-.575q-.525-1-1.475-1.562T12 8m0-4Q8.65 4 6.325 6.325T4 12q0 3.15 2.075 5.4t5.2 2.55q.425.05.737.375t.288.75t-.313.7t-.712.25q-1.95-.125-3.638-.975t-2.95-2.213t-1.975-3.125T2 12q0-2.075.788-3.9t2.137-3.175T8.1 2.788T12 2q3.925 0 6.838 2.675t3.187 6.6q.05.4-.237.688t-.713.312t-.762-.275t-.388-.725q-.375-3-2.612-5.137T12 4m7.55 17.5l-3.3-3.275l-.75 2.275q-.125.35-.475.338t-.475-.363L12.275 12.9q-.1-.275.125-.5t.5-.125l7.575 2.275q.35.125.363.475t-.338.475l-2.275.75l3.3 3.3q.425.425.425.975t-.425.975t-.987.425t-.988-.425"/></svg>
-          <span>Click the video to play or pause</span>
+          <span>Click the video to play / pause</span>
         </div>
       </section>
 
@@ -914,6 +921,21 @@ window.addEventListener('pointerdown', wakeUI);
 barEl.addEventListener('pointerenter', () => { barHover = true; });
 barEl.addEventListener('pointerleave', () => { barHover = false; wakeUI(); });
 settings.addEventListener('toggle', wakeUI);
+
+// ---------------------------------------------------------------------------
+// Keep the start-screen guide clear of the floating bar. Expose the bar's real
+// footprint (its height + the gap from the bottom edge) as the --bar-space CSS
+// var instead of hard-coding pixels, so #empty reserves exactly the right room
+// and changing the bar's size or position needs no edits here. Recomputed
+// whenever the bar or the window resizes.
+// ---------------------------------------------------------------------------
+function syncBarSpace() {
+  const top = barEl.getBoundingClientRect().top;
+  document.documentElement.style.setProperty('--bar-space', Math.round(innerHeight - top) + 'px');
+}
+new ResizeObserver(syncBarSpace).observe(barEl);
+addEventListener('resize', syncBarSpace);
+syncBarSpace();
 </script>
 </body>
 </html>
