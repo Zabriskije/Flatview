@@ -13,7 +13,7 @@ It's all bundled into `index.html`, so if you prefer to run it offline, grab it 
 
 ## What it does
 
-It turns immersive videos into a flat projection, so you can watch them without a headset.\
+It turns VR videos into a flat projection, so you can watch them without a headset.\
 Under the hood, it uses WebGL2 and maps each view ray onto the video frame in a fragment shader, so the projection, the stereo layout, and the look direction are all handled on the GPU.
 
 ## Features
