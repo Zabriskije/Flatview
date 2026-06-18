@@ -93,6 +93,22 @@
   }
   body.loaded #empty { display: none; }
 
+  /* Unsupported-file notice: a clean screen with a single centered line (icon +
+     text), shown when a picked file loads but can't be decoded in this browser. */
+  #unsupported {
+    position: absolute;
+    inset: 0;
+    display: none;
+    align-items: center;
+    justify-content: center;
+    gap: 12px;
+    padding: 24px;
+    color: var(--dim);
+  }
+  body.unsupported #unsupported { display: flex; }
+  #unsupported svg { flex: none; }
+  #unsupported span { font-size: 14px; }
+
   .guide {
     display: flex;
     flex-direction: column;
@@ -267,6 +283,18 @@
       var(--track) calc(var(--p, 0) * 1%));
   }
   #seek { flex: 1 1 auto; width: 100%; }
+
+  /* Muted / zero volume: the volume slider takes the same dimmed "off" look as
+     the seek bar before a video loads. Unlike the seek bar it stays draggable --
+     the first drag raises the volume, unmutes, and syncVolIcon restores the
+     normal colors. */
+  #vol.off {
+    background: linear-gradient(90deg,
+      var(--off) calc(var(--p, 0) * 1%),
+      var(--track) calc(var(--p, 0) * 1%));
+  }
+  #vol.off::-webkit-slider-thumb { background: var(--off); }
+  #vol.off::-moz-range-thumb     { background: var(--off); }
 
   /* Wraps the seek bar so the hover/scrub time can be positioned over it */
   #seekwrap {
@@ -462,6 +490,11 @@
         <div class="row"><kbd>S</kbd><span>Settings</span></div>
       </section>
     </div>
+  </div>
+
+  <div id="unsupported">
+    <svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 24 24"><path fill="currentColor" d="m19.1 21.9l-3.5-3.45q-.875.275-1.775.413T12 19q-3.35 0-6.125-1.8t-4.35-4.75q-.125-.225-.187-.462t-.063-.488t.063-.488t.187-.462q.55-.975 1.175-1.9T4.15 7L2.075 4.9Q1.8 4.625 1.8 4.213t.3-.713q.275-.275.7-.275t.7.275l17 17q.275.275.288.688t-.288.712q-.275.275-.7.275t-.7-.275M12 16q.275 0 .525-.025t.5-.1l-5.4-5.4q-.075.25-.1.5T7.5 11.5q0 1.875 1.313 3.188T12 16m0-12q3.35 0 6.138 1.813t4.362 4.762q.125.2.188.438t.062.487t-.05.488t-.175.437q-.475.925-1.062 1.75t-1.313 1.55q-.35.35-.825.325t-.825-.375l-2-2q-.175-.175-.225-.413t.025-.487q.1-.325.15-.625t.05-.65q0-1.875-1.312-3.187T12 7q-.35 0-.65.05t-.625.15q-.25.075-.5.025T9.8 7l-.825-.825q-.475-.475-.312-1.1t.787-.8q.625-.125 1.263-.2T12 4m1.975 5.65q.275.325.462.713t.238.812q.025.2-.15.275t-.325-.075l-2.05-2.05Q12 9.175 12.088 9t.287-.175q.475.05.875.263t.725.562"/></svg>
+    <span>This file can't be played</span>
   </div>
 
   <div id="bar">
@@ -710,12 +743,28 @@ resize();
 // ---------------------------------------------------------------------------
 // Render loop
 // ---------------------------------------------------------------------------
+// Upload the video frame to the GPU only when a genuinely new one has been
+// presented, rather than on every animation frame. requestVideoFrameCallback
+// fires once per presented frame, so on a 120 Hz display showing a 30 fps clip
+// this avoids re-uploading the same frame three or four times over. The draw
+// below still runs every frame, so looking around or zooming stays smooth even
+// while paused. Where requestVideoFrameCallback is missing we fall back to
+// uploading whenever the video has data.
+let frameDirty = false;
+const hasRVFC = typeof vid.requestVideoFrameCallback === 'function';
+if (hasRVFC) {
+  const onFrame = () => { frameDirty = true; vid.requestVideoFrameCallback(onFrame); };
+  vid.requestVideoFrameCallback(onFrame);
+}
+
 function render() {
   resize();
 
-  if (vid.readyState >= 2 && vid.videoWidth) {
+  const newFrame = hasRVFC ? frameDirty : (vid.readyState >= 2);
+  if (newFrame && vid.videoWidth) {
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, vid);
     haveFrame = true;
+    frameDirty = false;
   }
 
   if (haveFrame) {
@@ -807,11 +856,30 @@ function togglePlay() {
 // the new clip's first frame is shown immediately. It then either autoplays or
 // waits paused, depending on the Autoplay toggle -- so loading a new video never
 // leaves the previous (paused) frame and stale timeline on screen.
+// A picked file that loads but can't be decoded (unsupported codec or container,
+// e.g. AV1 with no hardware decoder) shows a clean one-line notice instead of a
+// blank stage. Two signals drive it: the media element's own `error` event for
+// outright-unsupported files, and a decode watchdog for the silent case where
+// the metadata parses but no frame ever arrives. The watchdog is armed on
+// `loadedmetadata` (further down), not at file open, so its timing is
+// independent of file size: by then only a single-frame decode remains, which is
+// near-instant for any codec the device can actually handle.
+let loadWatchdog = null;
+function clearWatchdog() { clearTimeout(loadWatchdog); loadWatchdog = null; }
+function showUnsupported() {
+  clearWatchdog();
+  vid.pause();
+  haveFrame = false;
+  document.body.classList.add('unsupported');
+}
+
 let curURL = null;
 function loadFile(f) {
   if (!f || !f.type.startsWith('video/')) return;
   vid.pause();
   playBtn.classList.remove('playing');
+  document.body.classList.remove('unsupported');
+  clearWatchdog();
   if (curURL) URL.revokeObjectURL(curURL);
   curURL = URL.createObjectURL(f);
   haveFrame = false; loaded = true;
@@ -866,14 +934,31 @@ vid.addEventListener('pause', () => { playBtn.classList.remove('playing'); setBt
 // leaves the canvas blank. Nudge a tiny seek to force the first frame to decode
 // so the new video is visible immediately, even while paused.
 vid.addEventListener('loadedmetadata', () => {
+  // Arm the decode watchdog: dimensions are known, so all that's left is
+  // decoding one frame. If none is ready within a few seconds the file parsed
+  // but can't be decoded here, so surface the unsupported notice.
+  clearWatchdog();
+  loadWatchdog = setTimeout(showUnsupported, 6000);
   if (!autoplay && vid.paused && vid.currentTime === 0) {
     try { vid.currentTime = Math.min(0.0001, vid.duration || 0.0001); } catch (e) {}
   }
 });
 
+// First decoded frame is ready: the file plays, so cancel the watchdog. A file
+// that's outright unsupported trips `error` instead; a silent stall is caught by
+// the watchdog above.
+vid.addEventListener('loadeddata', clearWatchdog);
+vid.addEventListener('error', () => {
+  // Ignore the abort that fires when picking a new file swaps out the current
+  // source; only a real format/decode failure should show the notice.
+  if (vid.error && vid.error.code === vid.error.MEDIA_ERR_ABORTED) return;
+  showUnsupported();
+});
+
 function syncVolIcon() {
   const off = vid.muted || vid.volume === 0;
   muteBtn.classList.toggle('muted', off);
+  vol.classList.toggle('off', off);
   setBtnLabel(muteBtn, off ? 'Unmute' : 'Mute', (off ? 'Unmute' : 'Mute') + ' (M)');
 }
 function toggleMute() { vid.muted = !vid.muted; syncVolIcon(); saveSettings(); }
