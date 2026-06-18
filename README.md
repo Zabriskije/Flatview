@@ -1,0 +1,35 @@
+![Flatview](banner.jpg)
+
+A lightweight browser player that lets you watch 180°, 360° and stereoscopic VR videos flat on your screen, without needing a headset. No install, no ads, fully local.
+
+It's all bundled into `index.html`, so if you prefer to run it offline, grab it and you're good to go. You don't even need a web server to run it, just open it in your browser of choice.
+
+> [!NOTE]
+> Performance is best on Chromium-based browsers (Helium, Brave, Chrome, etc.) and Firefox. On Safari, and on any browser running on iPhone or iPad, playback can stutter. This is because WebKit is slower at handing each video frame to the GPU. When you have the choice, watch on desktop in a Chromium-based browser.
+
+## What it does
+
+It turns immersive videos into a flat projection, so you can watch them without a headset.\
+Under the hood, it uses WebGL2 and maps each view ray onto the video frame in a fragment shader, so the projection, the stereo layout, and the look direction are all handled on the GPU.
+
+## Features
+
+For viewing, you can choose between:
+
+- **Projections**: fisheye 180°, equirectangular 180°, and equirectangular 360°.
+- **Stereoscopic 3D**: mono, side-by-side, and over-under layouts, with left or right eye selection.
+
+There are also toggles to mirror the image, recenter the view, enable autoplay, and turn the timeline preview thumbnails on or off while scrubbing. That last one is GPU-intensive, so if you notice any lag during playback, switch it off (it's off by default).
+
+There's also a neat cheatsheet shown before you load a video, so if you forget something, the main controls are written right there.
+
+### Keyboard shortcuts
+
+| Key     | Action          |
+| ------- | --------------- |
+| `Space` | Play or pause   |
+| `M`     | Mute or unmute  |
+| `O`     | Open a video    |
+| `R`     | Recenter view   |
+| `F`     | Fullscreen      |
+| `S`     | Settings        |
