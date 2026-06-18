@@ -5,7 +5,7 @@ A lightweight browser player that lets you watch 180°, 360° and stereoscopic V
 It's all bundled into `index.html`, so if you prefer to run it offline, grab it and you're good to go. You don't even need a web server to run it, just open it in your browser of choice.
 
 > [!NOTE]
-> Performance is best on Chromium-based browsers (Helium, Brave, Chrome, etc.) and Firefox. On Safari, and on any browser running on iPhone or iPad, playback can stutter. This is because WebKit is slower at handing each video frame to the GPU. When you have the choice, watch on desktop in a Chromium-based browser.
+> On Safari, and on any browser running on iPhone or iPad, playback can stutter, but this comes down to the video file rather than the player. WebKit can only decode H.264 in hardware up to 4096 pixels wide. Above that, it falls back to software decoding, which can't keep up with high-resolution video and drops playback to a few frames per second. HEVC (H.265) is hardware-decoded all the way up to 8K, so for smooth playback on Safari and iOS, prefer HEVC, or keep H.264 files at 4096 pixels wide or less. On Chromium-based browsers this limit doesn't apply.
 
 ## What it does
 
