@@ -105,7 +105,7 @@
 
   .guide .row {
     display: grid;
-    grid-template-columns: 30px 1fr;   /* icon gutter */
+    grid-template-columns: 30px 1fr;
     align-items: center;
     column-gap: 14px;
     color: var(--dim);
@@ -119,19 +119,25 @@
   .guide .gi { width: 20px; height: 20px; display: block; color: var(--dim); }
 
   .guide kbd {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
+    display: inline-block;
     min-width: 24px;
-    height: 22px;
-    padding: 0 7px;
+    padding: 6px;
     border: 1px solid var(--line);
     border-radius: 6px;
     background: var(--fill);
     color: var(--fg);
-    font: inherit;
+    text-align: center;
+    font-family: inherit;
     font-size: 11px;
+    line-height: 1;
     font-variant-numeric: tabular-nums;
+    /* Vertical: trim the line box to cap-height (top) / alphabetic baseline
+       (bottom) so the symmetric padding centers the glyph by its real ink, not
+       the font's asymmetric ascent/descent. Applied to kbd itself — a real
+       block container, which Safari honours; on a blockified flex/grid child it
+       silently does nothing there. Ignored where text-box is unsupported. */
+    text-box-trim: trim-both;
+    text-box-edge: cap alphabetic;
   }
 
   /* Show the copy (+) cursor only while a file is being dragged over */
@@ -266,7 +272,6 @@
     display: flex;
     align-items: center;
     gap: 4px;
-    /* Compensate the slider thumb overhanging the track's right edge */
     margin-right: 6px;
   }
   #vol { width: 72px; }
@@ -274,9 +279,9 @@
   /* Settings popover */
   #settings {
     position: fixed;
-    inset: auto;                                  /* clear the UA popover's inset:0 */
-    right: var(--edge);                           /* same edge gap as #bar */
-    bottom: calc(var(--edge) * 2 + var(--bar-h)); /* one --edge gap above the bar */
+    inset: auto;
+    right: var(--edge);
+    bottom: calc(var(--edge) * 2 + var(--bar-h));
     margin: 0;
     min-width: 244px;
     padding: 6px;
@@ -305,7 +310,7 @@
   .set-row select {
     appearance: none;
     -webkit-appearance: none;
-    /* custom chevron (native one ignores our right padding) */
+    /* Custom chevron (native one ignores right padding) */
     background:
       var(--fill)
       url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%23ffffff' stroke-opacity='0.62' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'><path d='M6 9l6 6 6-6'/></svg>")
@@ -326,12 +331,12 @@
     width: 18px;
     height: 18px;
     cursor: default;
-    background-color: var(--track); /* at rest: matches the muted select chevron */
+    background-color: var(--track);
     -webkit-mask: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><path d='M18 19H6c-.55 0-1-.45-1-1V6c0-.55.45-1 1-1h12c.55 0 1 .45 1 1v12c0 .55-.45 1-1 1m1-16H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2'/></svg>") center / contain no-repeat;
     mask: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><path d='M18 19H6c-.55 0-1-.45-1-1V6c0-.55.45-1 1-1h12c.55 0 1 .45 1 1v12c0 .55-.45 1-1 1m1-16H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2'/></svg>") center / contain no-repeat;
   }
   .set-row input[type=checkbox]:checked {
-    background-color: var(--fg); /* checked: full foreground, not the accent */
+    background-color: var(--fg);
     -webkit-mask-image: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><path d='M19 3H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2m-8.29 13.29a.996.996 0 0 1-1.41 0L5.71 12.7a.996.996 0 1 1 1.41-1.41L10 14.17l6.88-6.88a.996.996 0 1 1 1.41 1.41z'/></svg>");
     mask-image: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><path d='M19 3H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2m-8.29 13.29a.996.996 0 0 1-1.41 0L5.71 12.7a.996.996 0 1 1 1.41-1.41L10 14.17l6.88-6.88a.996.996 0 1 1 1.41 1.41z'/></svg>");
   }
@@ -594,12 +599,12 @@ gl.uniform1i(U.uTex, 0);
 // ---------------------------------------------------------------------------
 // View state
 // ---------------------------------------------------------------------------
-const HFOV_MIN = 80  * Math.PI / 180;   // most zoomed in
-const HFOV_DEF = 120 * Math.PI / 180;   // default / recenter zoom
-const HFOV_MAX = 160 * Math.PI / 180;   // most zoomed out (wide pull-back)
+const HFOV_MIN = 80  * Math.PI / 180; // Most zoomed in
+const HFOV_DEF = 120 * Math.PI / 180; // Default / recenter zoom
+const HFOV_MAX = 160 * Math.PI / 180; // Most zoomed out
 
 let yaw = 0, pitch = 0, hfov = HFOV_DEF;
-let proj = 0, stereo = 1, eye = 0, flip = 0, autoplay = 0;   // stereo: 0 mono, 1 SBS, 2 over-under
+let proj = 0, stereo = 1, eye = 0, flip = 0, autoplay = 0; // Stereo: 0 mono, 1 SBS, 2 over-under
 let haveFrame = false, loaded = false;
 
 const vid = document.getElementById('vid');
@@ -667,17 +672,17 @@ cv.addEventListener('pointerdown', e => {
 cv.addEventListener('pointermove', e => {
   if (!dragging) return;
   if (Math.abs(e.clientX - sx) + Math.abs(e.clientY - sy) > 6) moved = true;
-  const k = hfov / cv.clientHeight;          // slower pan when zoomed in
+  const k = hfov / cv.clientHeight;
   yaw   -= (e.clientX - lx) * k;
-  pitch -= (e.clientY - ly) * k;             // vertical no longer inverted
+  pitch -= (e.clientY - ly) * k;
   pitch  = Math.max(-1.55, Math.min(1.55, pitch));
   lx = e.clientX; ly = e.clientY;
 });
 
 cv.addEventListener('pointerup', () => {
   dragging = false;
-  if (moved) return;                          // it was a drag, not a click
-  if (loaded) togglePlay();                   // video loaded -> play / pause; no video -> do nothing
+  if (moved) return;
+  if (loaded) togglePlay();
 });
 
 cv.addEventListener('wheel', e => {
@@ -706,7 +711,7 @@ const vol      = document.getElementById('vol');
 const settings = document.getElementById('settings');
 
 function togglePlay() {
-  if (!loaded) return;                     // no video -> nothing to do
+  if (!loaded) return;
   vid.paused ? vid.play() : vid.pause();
 }
 
@@ -842,9 +847,9 @@ function saveSettings() {
   // Migrate the legacy combined enum (0 fisheye-SBS, 1 equirect-SBS, 2 360-mono,
   // 3 360-SBS) to the split proj (geometry) + stereo (packing) scheme.
   if (s.stereo === undefined && Number.isInteger(s.proj)) {
-    if (s.proj === 3)      { s.proj = 2; s.stereo = 1; }   // 360 SBS
-    else if (s.proj === 2) { s.proj = 2; s.stereo = 0; }   // 360 mono
-    else                   { s.stereo = 1; }               // fisheye/equirect 180 were SBS
+    if (s.proj === 3)      { s.proj = 2; s.stereo = 1; } // 360 SBS
+    else if (s.proj === 2) { s.proj = 2; s.stereo = 0; } // 360 mono
+    else                   { s.stereo = 1; }             // Fisheye/equirect 180 were SBS
   }
 
   if (Number.isInteger(s.proj))   { proj = s.proj;   document.getElementById('proj').value = String(proj); }
