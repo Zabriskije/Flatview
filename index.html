@@ -77,20 +77,62 @@
 
   canvas { display: block; width: 100%; height: 100%; }
 
-  /* Empty state */
+  /* Empty state — startup guide */
   #empty {
     position: absolute;
     inset: 0;
     display: flex;
     align-items: center;
     justify-content: center;
-    color: var(--dim);
-    text-align: center;
     pointer-events: none;
     padding: 24px;
   }
-  #empty span { max-width: 360px; }
   body.loaded #empty { display: none; }
+
+  .guide {
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+    width: 100%;
+    max-width: 460px;
+    text-align: left;
+  }
+  /* Hierarchy is carried by color only (headers brighter, body dimmer);
+     no caps and no extra weight for now. */
+  .guide h1 { font-size: 18px; font-weight: 400; color: var(--fg); }
+  .guide section { display: flex; flex-direction: column; gap: 8px; }
+  .guide h2 { font-size: 13px; font-weight: 400; color: var(--fg); }
+
+  .guide .row {
+    display: grid;
+    grid-template-columns: 30px 1fr;   /* icon gutter */
+    align-items: center;
+    column-gap: 14px;
+    color: var(--dim);
+  }
+  /* The keyboard rows use a wider gutter so the keycaps (incl. "Space")
+     fit and their labels line up; the section break makes the differing
+     indent read as intentional. */
+  .guide section.keys .row { grid-template-columns: 54px 1fr; }
+  .guide .row > :first-child { justify-self: start; }
+
+  .guide .gi { width: 20px; height: 20px; display: block; color: var(--dim); }
+
+  .guide kbd {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 24px;
+    height: 22px;
+    padding: 0 7px;
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    background: var(--fill);
+    color: var(--fg);
+    font: inherit;
+    font-size: 11px;
+    font-variant-numeric: tabular-nums;
+  }
 
   /* Show the copy (+) cursor only while a file is being dragged over */
   body.drop, body.drop * { cursor: copy !important; }
@@ -310,16 +352,53 @@
   <canvas id="gl"></canvas>
 
   <div id="empty">
-    <span>
-      Drop a VR180 / SBS video here, or open one from the bar.<br>
-      Drag to look around, scroll to zoom.
-    </span>
+    <div class="guide">
+      <h1>Flatview</h1>
+
+      <section>
+        <h2>Open a video</h2>
+        <div class="row">
+          <svg class="gi" viewBox="0 0 24 24" fill="currentColor"><g><path d="m12 2l.117.007a1 1 0 0 1 .876.876L13 3v4l.005.15a2 2 0 0 0 1.838 1.844L15 9h4l.117.007a1 1 0 0 1 .876.876L20 10v9a3 3 0 0 1-2.824 2.995L17 22H7a3 3 0 0 1-2.995-2.824L4 19V5a3 3 0 0 1 2.824-2.995L7 2zm0 9l-.09.004l-.058.007l-.118.025l-.105.035l-.113.054l-.111.071a1 1 0 0 0-.112.097l-2.5 2.5a1 1 0 0 0 0 1.414l.094.083a1 1 0 0 0 1.32-.083l.793-.793V18a1 1 0 0 0 2 0v-3.585l.793.792a1 1 0 0 0 1.414-1.414l-2.5-2.5l-.082-.073l-.104-.074l-.098-.052l-.11-.044l-.112-.03l-.126-.017z"/><path d="M19 7h-4l-.001-4.001z"/></g></svg>
+          <span>Click the icon in the bar below, or drag here a video</span>
+        </div>
+      </section>
+
+      <section>
+        <h2>Look around</h2>
+        <div class="row">
+          <svg class="gi" viewBox="0 0 24 24" fill="currentColor"><path d="M11 13H5.875l1.1 1.075q.3.3.3.725t-.3.725t-.725.3t-.725-.3L2.7 12.7q-.15-.15-.213-.325T2.426 12t.063-.375t.212-.325l2.825-2.825q.3-.3.713-.3t.712.3t.3.713t-.3.712L5.85 11H11V5.85L9.875 6.975q-.3.3-.7.288t-.7-.313t-.3-.712t.3-.713L11.3 2.7q.15-.15.325-.213T12 2.425t.375.062t.325.213l2.85 2.85q.3.3.3.7t-.3.7t-.713.3t-.712-.3L13 5.85V11h5.125l-1.1-1.075q-.3-.3-.3-.725t.3-.725t.725-.3t.725.3L21.3 11.3q.15.15.213.325t.062.375t-.062.375t-.213.325l-2.85 2.85q-.3.3-.7.288t-.7-.313t-.3-.712t.3-.713l1.1-1.1H13v5.125l1.075-1.1q.3-.3.725-.3t.725.3t.3.725t-.3.725L12.7 21.3q-.15.15-.325.213t-.375.062t-.375-.062t-.325-.213l-2.85-2.85q-.3-.3-.287-.712t.312-.713t.713-.3t.712.3L11 18.15z"/></svg>
+          <span>Drag to look around</span>
+        </div>
+        <div class="row">
+          <svg class="gi" viewBox="0 0 24 24" fill="currentColor"><path d="M15 9a6 6 0 0 1 4.891 9.476l2.816 2.817a1 1 0 0 1-1.32 1.497l-.094-.083l-2.817-2.816a6 6 0 0 1-9.472-4.666L9 15l.004-.225A6 6 0 0 1 15 9m0 3a1 1 0 0 0-.993.883L14 13v1h-1l-.117.007a1 1 0 0 0 0 1.986L13 16h1v1l.007.117a1 1 0 0 0 1.986 0L16 17v-1h1l.117-.007a1 1 0 0 0 0-1.986L17 14h-1v-1l-.007-.117A1 1 0 0 0 15 12M3 14a1 1 0 0 1 .993.883L4 15v1a1 1 0 0 0 .883.993L5 17h1a1 1 0 0 1 .117 1.993L6 19H5a3 3 0 0 1-2.995-2.824L2 16v-1a1 1 0 0 1 1-1m0-5a1 1 0 0 1 .993.883L4 10v1a1 1 0 0 1-1.993.117L2 11v-1a1 1 0 0 1 1-1m3-7a1 1 0 0 1 .117 1.993L6 4H5a1 1 0 0 0-.993.883L4 5v1a1 1 0 0 1-1.993.117L2 6V5a3 3 0 0 1 2.824-2.995L5 2zm5 0a1 1 0 0 1 .117 1.993L11 4h-1a1 1 0 0 1-.117-1.993L10 2zm5 0a3 3 0 0 1 2.995 2.824L19 5v1a1 1 0 0 1-1.993.117L17 6V5a1 1 0 0 0-.883-.993L16 4h-1a1 1 0 0 1-.117-1.993L15 2z"/></svg>
+          <span>Scroll to zoom in and out</span>
+        </div>
+      </section>
+
+      <section>
+        <h2>Playback</h2>
+        <div class="row">
+          <svg class="gi" viewBox="0 0 24 24" fill="currentColor"><path d="M12 8q-1.65 0-2.825 1.175T8 12q0 1.125.563 2.075t1.562 1.475q.4.2.563.587t-.013.788q-.175.35-.525.525t-.7 0q-1.575-.75-2.512-2.225T6 12q0-2.5 1.75-4.25T12 6q1.775 0 3.263.938T17.475 9.5q.15.35-.012.7t-.513.5q-.4.175-.8 0t-.6-.575q-.525-1-1.475-1.562T12 8m0-4Q8.65 4 6.325 6.325T4 12q0 3.15 2.075 5.4t5.2 2.55q.425.05.737.375t.288.75t-.313.7t-.712.25q-1.95-.125-3.638-.975t-2.95-2.213t-1.975-3.125T2 12q0-2.075.788-3.9t2.137-3.175T8.1 2.788T12 2q3.925 0 6.838 2.675t3.187 6.6q.05.4-.237.688t-.713.312t-.762-.275t-.388-.725q-.375-3-2.612-5.137T12 4m7.55 17.5l-3.3-3.275l-.75 2.275q-.125.35-.475.338t-.475-.363L12.275 12.9q-.1-.275.125-.5t.5-.125l7.575 2.275q.35.125.363.475t-.338.475l-2.275.75l3.3 3.3q.425.425.425.975t-.425.975t-.987.425t-.988-.425"/></svg>
+          <span>Click the video to play or pause</span>
+        </div>
+      </section>
+
+      <section class="keys">
+        <h2>Keyboard</h2>
+        <div class="row"><kbd>Space</kbd><span>Play / pause</span></div>
+        <div class="row"><kbd>R</kbd><span>Recenter view</span></div>
+        <div class="row"><kbd>M</kbd><span>Mute / unmute</span></div>
+        <div class="row"><kbd>F</kbd><span>Fullscreen</span></div>
+        <div class="row"><kbd>O</kbd><span>Open a video</span></div>
+        <div class="row"><kbd>S</kbd><span>Settings</span></div>
+      </section>
+    </div>
   </div>
 
   <div id="bar">
-    <button id="play" class="ic" title="Play / Pause (Space)" aria-label="Play / Pause">
-      <svg class="i-play"  viewBox="0 0 24 24" fill="currentColor"><path d="M6 4v16a1 1 0 0 0 1.524.852l13-8a1 1 0 0 0 0-1.704l-13-8A1 1 0 0 0 6 4"/></svg>
-      <svg class="i-pause" viewBox="0 0 24 24" fill="currentColor"><path d="M9 4H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h2a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2m8 0h-2a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h2a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2"/></svg>
+    <button id="play" class="ic" title="Play (Space)" aria-label="Play">
+      <svg class="i-play" aria-hidden="true" viewBox="0 0 24 24" fill="currentColor"><path d="M6 4v16a1 1 0 0 0 1.524.852l13-8a1 1 0 0 0 0-1.704l-13-8A1 1 0 0 0 6 4"/></svg>
+      <svg class="i-pause" aria-hidden="true" viewBox="0 0 24 24" fill="currentColor"><path d="M9 4H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h2a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2m8 0h-2a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h2a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2"/></svg>
     </button>
 
     <input id="seek" class="range" type="range" min="0" max="1" step="0.0001" value="0" style="--p:0">
@@ -328,28 +407,28 @@
 
     <div id="volwrap">
       <button id="mute" class="ic" title="Mute (M)" aria-label="Mute">
-        <svg class="i-vol" viewBox="0 0 24 24" fill="currentColor"><path d="M15 4.25c0-1.079-1.274-1.65-2.08-.934L8.427 7.309a.75.75 0 0 1-.498.19H4.25A2.25 2.25 0 0 0 2 9.749v4.497a2.25 2.25 0 0 0 2.25 2.25h3.68a.75.75 0 0 1 .498.19l4.491 3.994c.806.716 2.081.144 2.081-.934V4.25zm3.992 1.647a.75.75 0 0 1 1.049.157A9.959 9.959 0 0 1 22 12a9.96 9.96 0 0 1-1.96 5.946a.75.75 0 0 1-1.205-.892A8.459 8.459 0 0 0 20.5 12a8.459 8.459 0 0 0-1.665-5.054a.75.75 0 0 1 .157-1.049zM17.143 8.37a.75.75 0 0 1 1.017.303c.536.99.84 2.125.84 3.328a6.973 6.973 0 0 1-.84 3.328a.75.75 0 0 1-1.32-.714c.42-.777.66-1.666.66-2.614s-.24-1.837-.66-2.614a.75.75 0 0 1 .303-1.017z"/></svg>
-        <svg class="i-mute" viewBox="0 0 24 24" fill="currentColor"><path d="M3.28 2.22a.75.75 0 1 0-1.06 1.06L6.438 7.5H4.25A2.25 2.25 0 0 0 2 9.749v4.497a2.25 2.25 0 0 0 2.25 2.25h3.68a.75.75 0 0 1 .498.19l4.491 3.994c.806.716 2.081.144 2.081-.934V16.06l5.72 5.72a.75.75 0 0 0 1.06-1.061zm13.861 11.74l1.138 1.137A7 7 0 0 0 19 12a7 7 0 0 0-.84-3.328a.75.75 0 0 0-1.32.714c.42.777.66 1.666.66 2.614c0 .691-.127 1.351-.359 1.96m2.247 2.246l1.093 1.094A9.96 9.96 0 0 0 22 12a9.96 9.96 0 0 0-1.96-5.946a.75.75 0 0 0-1.205.892A8.46 8.46 0 0 1 20.5 12a8.46 8.46 0 0 1-1.112 4.206M9.52 6.338l5.48 5.48V4.25c0-1.079-1.274-1.65-2.08-.934z"/></svg>
+        <svg class="i-vol" aria-hidden="true" viewBox="0 0 24 24" fill="currentColor"><path d="M15 4.25c0-1.079-1.274-1.65-2.08-.934L8.427 7.309a.75.75 0 0 1-.498.19H4.25A2.25 2.25 0 0 0 2 9.749v4.497a2.25 2.25 0 0 0 2.25 2.25h3.68a.75.75 0 0 1 .498.19l4.491 3.994c.806.716 2.081.144 2.081-.934V4.25zm3.992 1.647a.75.75 0 0 1 1.049.157A9.959 9.959 0 0 1 22 12a9.96 9.96 0 0 1-1.96 5.946a.75.75 0 0 1-1.205-.892A8.459 8.459 0 0 0 20.5 12a8.459 8.459 0 0 0-1.665-5.054a.75.75 0 0 1 .157-1.049zM17.143 8.37a.75.75 0 0 1 1.017.303c.536.99.84 2.125.84 3.328a6.973 6.973 0 0 1-.84 3.328a.75.75 0 0 1-1.32-.714c.42-.777.66-1.666.66-2.614s-.24-1.837-.66-2.614a.75.75 0 0 1 .303-1.017z"/></svg>
+        <svg class="i-mute" aria-hidden="true" viewBox="0 0 24 24" fill="currentColor"><path d="M3.28 2.22a.75.75 0 1 0-1.06 1.06L6.438 7.5H4.25A2.25 2.25 0 0 0 2 9.749v4.497a2.25 2.25 0 0 0 2.25 2.25h3.68a.75.75 0 0 1 .498.19l4.491 3.994c.806.716 2.081.144 2.081-.934V16.06l5.72 5.72a.75.75 0 0 0 1.06-1.061zm13.861 11.74l1.138 1.137A7 7 0 0 0 19 12a7 7 0 0 0-.84-3.328a.75.75 0 0 0-1.32.714c.42.777.66 1.666.66 2.614c0 .691-.127 1.351-.359 1.96m2.247 2.246l1.093 1.094A9.96 9.96 0 0 0 22 12a9.96 9.96 0 0 0-1.96-5.946a.75.75 0 0 0-1.205.892A8.46 8.46 0 0 1 20.5 12a8.46 8.46 0 0 1-1.112 4.206M9.52 6.338l5.48 5.48V4.25c0-1.079-1.274-1.65-2.08-.934z"/></svg>
       </button>
       <input id="vol" class="range" type="range" min="0" max="1" step="0.01" value="1" style="--p:100">
     </div>
 
     <div class="ic-group">
-    <button id="open" class="ic" title="Open a video" aria-label="Open a video">
-      <svg viewBox="0 0 24 24" fill="currentColor"><g><path d="m12 2l.117.007a1 1 0 0 1 .876.876L13 3v4l.005.15a2 2 0 0 0 1.838 1.844L15 9h4l.117.007a1 1 0 0 1 .876.876L20 10v9a3 3 0 0 1-2.824 2.995L17 22H7a3 3 0 0 1-2.995-2.824L4 19V5a3 3 0 0 1 2.824-2.995L7 2zm0 9l-.09.004l-.058.007l-.118.025l-.105.035l-.113.054l-.111.071a1 1 0 0 0-.112.097l-2.5 2.5a1 1 0 0 0 0 1.414l.094.083a1 1 0 0 0 1.32-.083l.793-.793V18a1 1 0 0 0 2 0v-3.585l.793.792a1 1 0 0 0 1.414-1.414l-2.5-2.5l-.082-.073l-.104-.074l-.098-.052l-.11-.044l-.112-.03l-.126-.017z"/><path d="M19 7h-4l-.001-4.001z"/></g></svg>
-    </button>
-
-    <button id="recenter" class="ic" title="Recenter the view (R)" aria-label="Recenter">
-      <svg viewBox="0 0 24 24" fill="currentColor"><path d="M5 21q-.825 0-1.412-.587T3 19v-3q0-.425.288-.712T4 15t.713.288T5 16v3h3q.425 0 .713.288T9 20t-.288.713T8 21zm14 0h-3q-.425 0-.712-.288T15 20t.288-.712T16 19h3v-3q0-.425.288-.712T20 15t.713.288T21 16v3q0 .825-.587 1.413T19 21M3 8V5q0-.825.588-1.412T5 3h3q.425 0 .713.288T9 4t-.288.713T8 5H5v3q0 .425-.288.713T4 9t-.712-.288T3 8m16 0V5h-3q-.425 0-.712-.288T15 4t.288-.712T16 3h3q.825 0 1.413.588T21 5v3q0 .425-.288.713T20 9t-.712-.288T19 8m-7 7q-1.25 0-2.125-.875T9 12t.875-2.125T12 9t2.125.875T15 12t-.875 2.125T12 15"/></svg>
-    </button>
-
     <button id="gear" class="ic" title="Settings" aria-label="Settings" popovertarget="settings">
       <svg viewBox="0 0 24 24" fill="currentColor"><path d="M14.647 4.081a.724.724 0 0 0 1.08.448c2.439-1.485 5.23 1.305 3.745 3.744a.724.724 0 0 0 .447 1.08c2.775.673 2.775 4.62 0 5.294a.724.724 0 0 0-.448 1.08c1.485 2.439-1.305 5.23-3.744 3.745a.724.724 0 0 0-1.08.447c-.673 2.775-4.62 2.775-5.294 0a.724.724 0 0 0-1.08-.448c-2.439 1.485-5.23-1.305-3.745-3.744a.724.724 0 0 0-.447-1.08c-2.775-.673-2.775-4.62 0-5.294a.724.724 0 0 0 .448-1.08c-1.485-2.439 1.305-5.23 3.744-3.745a.722.722 0 0 0 1.08-.447c.673-2.775 4.62-2.775 5.294 0M12 9a3 3 0 1 0 0 6a3 3 0 0 0 0-6"/></svg>
     </button>
 
+    <button id="recenter" class="ic" title="Recenter view (R)" aria-label="Recenter">
+      <svg viewBox="0 0 24 24" fill="currentColor"><path d="M5 21q-.825 0-1.412-.587T3 19v-3q0-.425.288-.712T4 15t.713.288T5 16v3h3q.425 0 .713.288T9 20t-.288.713T8 21zm14 0h-3q-.425 0-.712-.288T15 20t.288-.712T16 19h3v-3q0-.425.288-.712T20 15t.713.288T21 16v3q0 .825-.587 1.413T19 21M3 8V5q0-.825.588-1.412T5 3h3q.425 0 .713.288T9 4t-.288.713T8 5H5v3q0 .425-.288.713T4 9t-.712-.288T3 8m16 0V5h-3q-.425 0-.712-.288T15 4t.288-.712T16 3h3q.825 0 1.413.588T21 5v3q0 .425-.288.713T20 9t-.712-.288T19 8m-7 7q-1.25 0-2.125-.875T9 12t.875-2.125T12 9t2.125.875T15 12t-.875 2.125T12 15"/></svg>
+    </button>
+
+    <button id="open" class="ic" title="Open a video" aria-label="Open a video">
+      <svg viewBox="0 0 24 24" fill="currentColor"><g><path d="m12 2l.117.007a1 1 0 0 1 .876.876L13 3v4l.005.15a2 2 0 0 0 1.838 1.844L15 9h4l.117.007a1 1 0 0 1 .876.876L20 10v9a3 3 0 0 1-2.824 2.995L17 22H7a3 3 0 0 1-2.995-2.824L4 19V5a3 3 0 0 1 2.824-2.995L7 2zm0 9l-.09.004l-.058.007l-.118.025l-.105.035l-.113.054l-.111.071a1 1 0 0 0-.112.097l-2.5 2.5a1 1 0 0 0 0 1.414l.094.083a1 1 0 0 0 1.32-.083l.793-.793V18a1 1 0 0 0 2 0v-3.585l.793.792a1 1 0 0 0 1.414-1.414l-2.5-2.5l-.082-.073l-.104-.074l-.098-.052l-.11-.044l-.112-.03l-.126-.017z"/><path d="M19 7h-4l-.001-4.001z"/></g></svg>
+    </button>
+
     <button id="fs" class="ic" title="Fullscreen (F)" aria-label="Fullscreen">
-      <svg class="i-fsenter" viewBox="0 0 24 24" fill="currentColor"><path d="M5 19h2q.425 0 .713.288T8 20t-.288.713T7 21H4q-.425 0-.712-.288T3 20v-3q0-.425.288-.712T4 16t.713.288T5 17zm14 0v-2q0-.425.288-.712T20 16t.713.288T21 17v3q0 .425-.288.713T20 21h-3q-.425 0-.712-.288T16 20t.288-.712T17 19zM5 5v2q0 .425-.288.713T4 8t-.712-.288T3 7V4q0-.425.288-.712T4 3h3q.425 0 .713.288T8 4t-.288.713T7 5zm14 0h-2q-.425 0-.712-.288T16 4t.288-.712T17 3h3q.425 0 .713.288T21 4v3q0 .425-.288.713T20 8t-.712-.288T19 7z"/></svg>
-      <svg class="i-fsexit" viewBox="0 0 24 24" fill="currentColor"><path d="M6 18H4q-.425 0-.712-.288T3 17t.288-.712T4 16h3q.425 0 .713.288T8 17v3q0 .425-.288.713T7 21t-.712-.288T6 20zm12 0v2q0 .425-.288.713T17 21t-.712-.288T16 20v-3q0-.425.288-.712T17 16h3q.425 0 .713.288T21 17t-.288.713T20 18zM6 6V4q0-.425.288-.712T7 3t.713.288T8 4v3q0 .425-.288.713T7 8H4q-.425 0-.712-.288T3 7t.288-.712T4 6zm12 0h2q.425 0 .713.288T21 7t-.288.713T20 8h-3q-.425 0-.712-.288T16 7V4q0-.425.288-.712T17 3t.713.288T18 4z"/></svg>
+      <svg class="i-fsenter" aria-hidden="true" viewBox="0 0 24 24" fill="currentColor"><path fill="currentColor" d="M6.4 19H8q.425 0 .713.288T9 20t-.288.713T8 21H4q-.425 0-.712-.288T3 20v-4q0-.425.288-.712T4 15t.713.288T5 16v1.6l2.4-2.4q.275-.275.7-.275t.7.275t.275.7t-.275.7zm11.2 0l-2.4-2.4q-.275-.275-.275-.7t.275-.7t.7-.275t.7.275l2.4 2.4V16q0-.425.288-.712T20 15t.713.288T21 16v4q0 .425-.288.713T20 21h-4q-.425 0-.712-.288T15 20t.288-.712T16 19zM5 6.4V8q0 .425-.288.713T4 9t-.712-.288T3 8V4q0-.425.288-.712T4 3h4q.425 0 .713.288T9 4t-.288.713T8 5H6.4l2.4 2.4q.275.275.275.7t-.275.7t-.7.275t-.7-.275zm14 0l-2.4 2.4q-.275.275-.7.275t-.7-.275t-.275-.7t.275-.7L17.6 5H16q-.425 0-.712-.287T15 4t.288-.712T16 3h4q.425 0 .713.288T21 4v4q0 .425-.288.713T20 9t-.712-.288T19 8z"/></svg>
+      <svg class="i-fsexit" aria-hidden="true" viewBox="0 0 24 24" fill="currentColor"><path fill="currentColor" d="m7 18.4l-2.4 2.4q-.275.275-.7.275t-.7-.275t-.275-.7t.275-.7L5.6 17H4q-.425 0-.713-.287T3 16t.288-.712T4 15h4q.425 0 .713.288T9 16v4q0 .425-.288.713T8 21t-.712-.288T7 20zm10 0V20q0 .425-.288.713T16 21t-.712-.288T15 20v-4q0-.425.288-.712T16 15h4q.425 0 .713.288T21 16t-.288.713T20 17h-1.6l2.4 2.4q.275.275.275.7t-.275.7t-.7.275t-.7-.275zM5.6 7L3.2 4.6q-.275-.275-.275-.7t.275-.7t.7-.275t.7.275L7 5.6V4q0-.425.288-.713T8 3t.713.288T9 4v4q0 .425-.288.713T8 9H4q-.425 0-.712-.288T3 8t.288-.712T4 7zm12.8 0H20q.425 0 .713.288T21 8t-.288.713T20 9h-4q-.425 0-.712-.288T15 8V4q0-.425.288-.712T16 3t.713.288T17 4v1.6l2.4-2.4q.275-.275.7-.275t.7.275t.275.7t-.275.7z"/></svg>
     </button>
     </div>
   </div>
@@ -623,6 +702,14 @@ cv.addEventListener('wheel', e => {
 const file     = document.getElementById('file');
 const playBtn  = document.getElementById('play');
 const muteBtn  = document.getElementById('mute');
+
+// Keep a toggle button's accessible name (aria-label) and tooltip (title) in
+// sync with its state. The icons are decorative (aria-hidden); the label lives
+// on the button itself.
+function setBtnLabel(btn, label, hint) {
+  btn.setAttribute('aria-label', label);
+  btn.title = hint ?? label;
+}
 const seek     = document.getElementById('seek');
 const timeEl   = document.getElementById('time');
 const vol      = document.getElementById('vol');
@@ -688,8 +775,8 @@ window.addEventListener('drop', e => {
 });
 
 playBtn.addEventListener('click', togglePlay);
-vid.addEventListener('play',  () => { playBtn.classList.add('playing');  wakeUI(); });
-vid.addEventListener('pause', () => { playBtn.classList.remove('playing'); wakeUI(); });
+vid.addEventListener('play',  () => { playBtn.classList.add('playing');    setBtnLabel(playBtn, 'Pause', 'Pause (Space)'); wakeUI(); });
+vid.addEventListener('pause', () => { playBtn.classList.remove('playing'); setBtnLabel(playBtn, 'Play',  'Play (Space)');  wakeUI(); });
 
 // A paused, freshly loaded clip can stall at HAVE_METADATA: the browser never
 // decodes a frame until a play or a seek, so the render loop (readyState >= 2)
@@ -701,7 +788,11 @@ vid.addEventListener('loadedmetadata', () => {
   }
 });
 
-function syncVolIcon() { muteBtn.classList.toggle('muted', vid.muted || vid.volume === 0); }
+function syncVolIcon() {
+  const off = vid.muted || vid.volume === 0;
+  muteBtn.classList.toggle('muted', off);
+  setBtnLabel(muteBtn, off ? 'Unmute' : 'Mute', (off ? 'Unmute' : 'Mute') + ' (M)');
+}
 function toggleMute() { vid.muted = !vid.muted; syncVolIcon(); saveSettings(); }
 vol.addEventListener('input', () => {
   vid.volume = parseFloat(vol.value);
@@ -791,14 +882,19 @@ fsBtn.addEventListener('click', toggleFullscreen);
 document.addEventListener('fullscreenchange', () => {
   const on = !!document.fullscreenElement;
   document.body.classList.toggle('fs', on);
-  fsBtn.title = (on ? 'Exit fullscreen' : 'Fullscreen') + ' (F)';
+  setBtnLabel(fsBtn, on ? 'Exit fullscreen' : 'Fullscreen', (on ? 'Exit fullscreen' : 'Fullscreen') + ' (F)');
 });
 
 window.addEventListener('keydown', e => {
+  // Open works anytime; every other shortcut needs a loaded video, matching the
+  // bar where only Open is active before a clip is loaded.
+  if (e.key === 'o' || e.key === 'O') { file.click(); return; }
+  if (!loaded) return;
   if (e.code === 'Space') { e.preventDefault(); togglePlay(); }
   else if (e.key === 'r' || e.key === 'R') recenter();
   else if (e.key === 'm' || e.key === 'M') toggleMute();
   else if (e.key === 'f' || e.key === 'F') toggleFullscreen();
+  else if (e.key === 's' || e.key === 'S') settings.togglePopover();
 });
 
 // ---------------------------------------------------------------------------
