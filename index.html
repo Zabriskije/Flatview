@@ -46,6 +46,7 @@
     --bar-h:    52px; /* Control bar height */
     --bar-gap:  12px; /* Spacing between bar elements + bar edge padding */
     --icon-gap: 0;    /* Spacing between the icons on the right */
+    --thumb:    13px; /* Seek thumb diameter (drives the hover/scrub label X) */
   }
 
   * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -246,15 +247,15 @@
   }
   .range::-webkit-slider-thumb {
     -webkit-appearance: none;
-    width: 13px;
-    height: 13px;
+    width: var(--thumb);
+    height: var(--thumb);
     border-radius: 50%;
     background: var(--fg);
     box-shadow: 0 1px 3px rgba(0,0,0,.4);
   }
   .range::-moz-range-thumb {
-    width: 13px;
-    height: 13px;
+    width: var(--thumb);
+    height: var(--thumb);
     border: 0;
     border-radius: 50%;
     background: var(--fg);
@@ -265,7 +266,37 @@
       var(--acc) calc(var(--p, 0) * 1%),
       var(--track) calc(var(--p, 0) * 1%));
   }
-  #seek { flex: 1 1 auto; }
+  #seek { flex: 1 1 auto; width: 100%; }
+
+  /* Wraps the seek bar so the hover/scrub time can be positioned over it */
+  #seekwrap {
+    position: relative;
+    flex: 1 1 auto;
+    display: flex;
+    align-items: center;
+  }
+
+  /* Time readout that tracks the cursor over the timeline (hover + drag).
+     Bare text, no pill: dropping the backdrop-filter is what keeps it glued to
+     the cursor (the blur was repainted on every move and lagged behind). Pinned
+     to the track centre (50%) and lifted just enough to clear the 13px thumb
+     while staying inside the bar; --tx (px from the left of the bar) drives X. */
+  #seektip {
+    position: absolute;
+    left: 0;
+    bottom: calc(50% + 9px);
+    transform: translateX(calc(var(--tx, 0px) - 50%));
+    color: var(--fg);
+    font-size: 10px;
+    line-height: 1;
+    font-variant-numeric: tabular-nums;
+    text-shadow: 0 1px 2px rgba(0,0,0,.5);
+    white-space: nowrap;
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity .1s ease;
+  }
+  #seektip.show { opacity: 1; }
 
   #time {
     flex: 0 0 auto;
@@ -408,7 +439,10 @@
       <svg class="i-pause" aria-hidden="true" viewBox="0 0 24 24" fill="currentColor"><path d="M9 4H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h2a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2m8 0h-2a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h2a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2"/></svg>
     </button>
 
-    <input id="seek" class="range" type="range" min="0" max="1" step="0.0001" value="0" style="--p:0">
+    <div id="seekwrap">
+      <input id="seek" class="range" type="range" min="0" max="1" step="0.0001" value="0" style="--p:0">
+      <div id="seektip" aria-hidden="true">0:00</div>
+    </div>
 
     <div id="time">0:00 / 0:00</div>
 
@@ -421,12 +455,12 @@
     </div>
 
     <div class="ic-group">
-    <button id="gear" class="ic" title="Settings" aria-label="Settings" popovertarget="settings">
-      <svg viewBox="0 0 24 24" fill="currentColor"><path d="M14.647 4.081a.724.724 0 0 0 1.08.448c2.439-1.485 5.23 1.305 3.745 3.744a.724.724 0 0 0 .447 1.08c2.775.673 2.775 4.62 0 5.294a.724.724 0 0 0-.448 1.08c1.485 2.439-1.305 5.23-3.744 3.745a.724.724 0 0 0-1.08.447c-.673 2.775-4.62 2.775-5.294 0a.724.724 0 0 0-1.08-.448c-2.439 1.485-5.23-1.305-3.745-3.744a.724.724 0 0 0-.447-1.08c-2.775-.673-2.775-4.62 0-5.294a.724.724 0 0 0 .448-1.08c-1.485-2.439 1.305-5.23 3.744-3.745a.722.722 0 0 0 1.08-.447c.673-2.775 4.62-2.775 5.294 0M12 9a3 3 0 1 0 0 6a3 3 0 0 0 0-6"/></svg>
+    <button id="recenter" class="ic" title="Recenter view (R)" aria-label="Recenter">
+      <svg viewBox="0 0 24 24" fill="currentColor"><path fill="currentColor" d="M5 21q-.825 0-1.412-.587T3 19v-3q0-.425.288-.712T4 15t.713.288T5 16v3h3q.425 0 .713.288T9 20t-.288.713T8 21zm14 0h-3q-.425 0-.712-.288T15 20t.288-.712T16 19h3v-3q0-.425.288-.712T20 15t.713.288T21 16v3q0 .825-.587 1.413T19 21M3 8V5q0-.825.588-1.412T5 3h3q.425 0 .713.288T9 4t-.288.713T8 5H5v3q0 .425-.288.713T4 9t-.712-.288T3 8m16 0V5h-3q-.425 0-.712-.288T15 4t.288-.712T16 3h3q.825 0 1.413.588T21 5v3q0 .425-.288.713T20 9t-.712-.288T19 8m-9.825 6.825Q8 13.65 8 12t1.175-2.825T12 8t2.825 1.175T16 12t-1.175 2.825T12 16t-2.825-1.175"/></svg>
     </button>
 
-    <button id="recenter" class="ic" title="Recenter view (R)" aria-label="Recenter">
-      <svg viewBox="0 0 24 24" fill="currentColor"><path d="M5 21q-.825 0-1.412-.587T3 19v-3q0-.425.288-.712T4 15t.713.288T5 16v3h3q.425 0 .713.288T9 20t-.288.713T8 21zm14 0h-3q-.425 0-.712-.288T15 20t.288-.712T16 19h3v-3q0-.425.288-.712T20 15t.713.288T21 16v3q0 .825-.587 1.413T19 21M3 8V5q0-.825.588-1.412T5 3h3q.425 0 .713.288T9 4t-.288.713T8 5H5v3q0 .425-.288.713T4 9t-.712-.288T3 8m16 0V5h-3q-.425 0-.712-.288T15 4t.288-.712T16 3h3q.825 0 1.413.588T21 5v3q0 .425-.288.713T20 9t-.712-.288T19 8m-7 7q-1.25 0-2.125-.875T9 12t.875-2.125T12 9t2.125.875T15 12t-.875 2.125T12 15"/></svg>
+    <button id="gear" class="ic" title="Settings" aria-label="Settings" popovertarget="settings">
+      <svg viewBox="0 0 24 24" fill="currentColor"><path d="M14.647 4.081a.724.724 0 0 0 1.08.448c2.439-1.485 5.23 1.305 3.745 3.744a.724.724 0 0 0 .447 1.08c2.775.673 2.775 4.62 0 5.294a.724.724 0 0 0-.448 1.08c1.485 2.439-1.305 5.23-3.744 3.745a.724.724 0 0 0-1.08.447c-.673 2.775-4.62 2.775-5.294 0a.724.724 0 0 0-1.08-.448c-2.439 1.485-5.23-1.305-3.745-3.744a.724.724 0 0 0-.447-1.08c-2.775-.673-2.775-4.62 0-5.294a.724.724 0 0 0 .448-1.08c-1.485-2.439 1.305-5.23 3.744-3.745a.722.722 0 0 0 1.08-.447c.673-2.775 4.62-2.775 5.294 0M12 9a3 3 0 1 0 0 6a3 3 0 0 0 0-6"/></svg>
     </button>
 
     <button id="open" class="ic" title="Open a video" aria-label="Open a video">
@@ -718,6 +752,7 @@ function setBtnLabel(btn, label, hint) {
   btn.title = hint ?? label;
 }
 const seek     = document.getElementById('seek');
+const seektip  = document.getElementById('seektip');
 const timeEl   = document.getElementById('time');
 const vol      = document.getElementById('vol');
 const settings = document.getElementById('settings');
@@ -826,6 +861,55 @@ vid.addEventListener('timeupdate', () => {
 seek.addEventListener('input', () => {
   if (vid.duration) vid.currentTime = seek.value * vid.duration;
   seek.style.setProperty('--p', (seek.value * 100).toFixed(2));
+  // While dragging, drive the time label from the same value as the thumb and
+  // the fill so all three move as one — no relative lag against each other.
+  if (seeking) seektipAt(+seek.value);
+});
+
+// Time readout over the timeline. Two cases share one positioner but differ in
+// source: on hover the label follows the cursor's X; while dragging it is
+// driven from seek.value (in the input handler) so the time, the thumb and the
+// fill all derive from one value in the same frame and never drift apart. The
+// bar rect is cached on enter/down — it can't shift mid-gesture.
+let seeking = false, hovering = false, seekRect = null;
+// The thumb centre never reaches the track ends: it's inset by its radius and
+// travels within [half, width - half]. Mapping the label to that range (rather
+// than the full width) keeps it over the thumb in both hover and drag, and
+// makes the two consistent so pressing down to scrub doesn't shift it sideways.
+const thumbHalf = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--thumb')) / 2 || 6.5;
+function seektipAt(frac) {
+  if (!seekRect || !vid.duration) return;
+  frac = Math.max(0, Math.min(1, frac));
+  seektip.textContent = fmt(frac * vid.duration);
+  seektip.style.setProperty('--tx', (thumbHalf + frac * (seekRect.width - thumbHalf * 2)) + 'px');
+}
+seek.addEventListener('pointerenter', e => {
+  if (!vid.duration) return;
+  hovering = true;
+  seekRect = seek.getBoundingClientRect();
+  seektip.classList.add('show');
+  seektipAt((e.clientX - seekRect.left - thumbHalf) / (seekRect.width - thumbHalf * 2));
+});
+seek.addEventListener('pointermove', e => {
+  if (seeking) return;            // during a drag the input event drives the label
+  if (!seekRect) seekRect = seek.getBoundingClientRect();
+  seektipAt((e.clientX - seekRect.left - thumbHalf) / (seekRect.width - thumbHalf * 2));
+});
+seek.addEventListener('pointerleave', () => {
+  hovering = false;
+  if (!seeking) seektip.classList.remove('show');
+});
+seek.addEventListener('pointerdown', () => {
+  if (!vid.duration) return;
+  seeking = true;
+  seekRect = seek.getBoundingClientRect();
+  seektip.classList.add('show');
+  seektipAt(+seek.value);
+});
+window.addEventListener('pointerup', () => {
+  if (!seeking) return;
+  seeking = false;
+  if (!hovering) seektip.classList.remove('show');
 });
 
 function recenter() { yaw = 0; pitch = 0; hfov = HFOV_DEF; }
