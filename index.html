@@ -1,10 +1,28 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<meta charset="utf-8">
+
+<title>Flatview</title>
+<meta http-equiv="content-type" content="text/html; charset=utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="TODO">
 <meta name="color-scheme" content="dark">
-<title>VR180 Flat Player</title>
+<meta name="robots" content="follow">
+
+<!-- Favicon -->
+<link rel="icon" sizes="any" href="favicon.png"> <!-- TODO 512x512px -->
+<link rel="apple-touch-icon" href="apple-touch-icon.png"> <!-- TODO 180x180px -->
+
+<!-- Sharing -->
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://TODO">
+<meta property="og:title" content="Flatview">
+<meta property="og:image" content="https://TODO/og-image.jpg">
+<meta property="og:description" content="TODO">
+<meta property="og:locale" content="en_US">
+<meta name="apple-mobile-web-app-title" content="Flatview">
+<meta name="application-name" content="Flatview">
+
 <style>
   :root {
     color-scheme: dark;
@@ -340,10 +358,17 @@
     <div class="set-row">
       <span>Projection</span>
       <select id="proj">
-        <option value="0" selected>VR180 fisheye</option>
-        <option value="1">VR180 equirect</option>
-        <option value="2">360&deg; mono</option>
-        <option value="3">360&deg; SBS</option>
+        <option value="0" selected>Fisheye 180&deg;</option>
+        <option value="1">Equirect 180&deg;</option>
+        <option value="2">Equirect 360&deg;</option>
+      </select>
+    </div>
+    <div class="set-row">
+      <span>Stereo</span>
+      <select id="stereo">
+        <option value="0">Mono</option>
+        <option value="1" selected>Side-by-side</option>
+        <option value="2">Over-under</option>
       </select>
     </div>
     <div class="set-row">
@@ -386,7 +411,7 @@ out vec4 frag;
 
 uniform sampler2D uTex;
 uniform float uYaw, uPitch, uHfov, uAspect, uEye, uFlipX;
-uniform int   uProj;
+uniform int   uProj, uStereo;
 
 #define PI 3.14159265358979
 
@@ -405,34 +430,40 @@ void main() {
   bool valid = true;
   float rim = 1.0;                  // fisheye edge coverage: feathered ~1px, black beyond
 
-  if (uProj == 0) {                 // equidistant fisheye 180, side-by-side
+  // Geometry: map the view ray to full-frame [0,1] texture coords (as if mono).
+  // Stereo packing (selecting one eye's sub-rect) is applied separately below,
+  // so the two are orthogonal: any geometry can be mono / SBS / over-under.
+  if (uProj == 0) {                 // equidistant fisheye 180
     if (d.z <= 0.0) valid = false;
     float theta = acos(clamp(d.z, -1.0, 1.0));
     float r     = theta / (PI * 0.5);
     rim = 1.0 - smoothstep(1.0 - fwidth(r), 1.0, r);   // antialias only the rim
     if (r > 1.0) valid = false;
     float phi = atan(d.y, d.x);
-    uv = vec2((0.5 + 0.5 * r * cos(phi)) * 0.5, 0.5 + 0.5 * r * sin(phi));
+    uv = vec2(0.5 + 0.5 * r * cos(phi), 0.5 + 0.5 * r * sin(phi));
 
-  } else if (uProj == 1) {          // half-equirectangular 180, side-by-side
+  } else if (uProj == 1) {          // half-equirectangular 180
     if (d.z <= 0.0) valid = false;
     float lon = atan(d.x, d.z);
     float lat = asin(clamp(d.y, -1.0, 1.0));
-    uv = vec2(((lon + PI * 0.5) / PI) * 0.5, (lat + PI * 0.5) / PI);
+    uv = vec2((lon + PI * 0.5) / PI, (lat + PI * 0.5) / PI);
 
-  } else if (uProj == 2) {          // equirectangular 360 mono (full width)
+  } else {                          // equirectangular 360
     float lon = atan(d.x, d.z);
     float lat = asin(clamp(d.y, -1.0, 1.0));
     uv = vec2((lon + PI) / (2.0 * PI), (lat + PI * 0.5) / PI);
-
-  } else {                          // equirectangular 360, side-by-side (half width per eye)
-    float lon = atan(d.x, d.z);
-    float lat = asin(clamp(d.y, -1.0, 1.0));
-    uv = vec2(((lon + PI) / (2.0 * PI)) * 0.5, (lat + PI * 0.5) / PI);
   }
 
-  if (uFlipX > 0.5) uv.x = (uProj == 2) ? (1.0 - uv.x) : (0.5 - uv.x);
-  if (uProj != 2 && uEye > 0.5) uv.x += 0.5;
+  // Mirror is horizontal and layout-independent, so apply it on the full frame
+  // before packing.
+  if (uFlipX > 0.5) uv.x = 1.0 - uv.x;
+
+  // Stereo packing: pick the selected eye's half of the frame.
+  if (uStereo == 1) {               // side-by-side (left | right)
+    uv.x = uv.x * 0.5 + (uEye > 0.5 ? 0.5 : 0.0);
+  } else if (uStereo == 2) {        // over-under (top / bottom)
+    uv.y = uv.y * 0.5 + (uEye > 0.5 ? 0.5 : 0.0);
+  }
 
   if (!valid) { frag = vec4(0.0, 0.0, 0.0, 1.0); return; }
   uv.y = 1.0 - uv.y;                // compensate for no UNPACK_FLIP_Y on upload
@@ -487,7 +518,7 @@ gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
 // We leave the frame as-is and flip vertically in the shader instead.
 
 const U = {};
-['uYaw','uPitch','uHfov','uAspect','uEye','uFlipX','uProj','uTex']
+['uYaw','uPitch','uHfov','uAspect','uEye','uFlipX','uProj','uStereo','uTex']
   .forEach(n => U[n] = gl.getUniformLocation(prog, n));
 gl.uniform1i(U.uTex, 0);
 
@@ -499,7 +530,7 @@ const HFOV_DEF = 120 * Math.PI / 180;   // default / recenter zoom
 const HFOV_MAX = 160 * Math.PI / 180;   // most zoomed out (wide pull-back)
 
 let yaw = 0, pitch = 0, hfov = HFOV_DEF;
-let proj = 0, eye = 0, flip = 0, autoplay = 0;
+let proj = 0, stereo = 1, eye = 0, flip = 0, autoplay = 0;   // stereo: 0 mono, 1 SBS, 2 over-under
 let haveFrame = false, loaded = false;
 
 const vid = document.getElementById('vid');
@@ -535,6 +566,7 @@ function render() {
     gl.uniform1f(U.uEye, eye);
     gl.uniform1f(U.uFlipX, flip);
     gl.uniform1i(U.uProj, proj);
+    gl.uniform1i(U.uStereo, stereo);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
   } else {
     gl.clearColor(0.042, 0.042, 0.042, 1);
@@ -702,6 +734,7 @@ function recenter() { yaw = 0; pitch = 0; hfov = HFOV_DEF; }
 document.getElementById('open').addEventListener('click', () => file.click());
 document.getElementById('recenter').addEventListener('click', recenter);
 document.getElementById('proj').addEventListener('change', e => { proj = parseInt(e.target.value); saveSettings(); });
+document.getElementById('stereo').addEventListener('change', e => { stereo = parseInt(e.target.value); saveSettings(); });
 document.getElementById('eye').addEventListener('change',  e => { eye  = parseInt(e.target.value); saveSettings(); });
 document.getElementById('flip').addEventListener('change', e => { flip = e.target.checked ? 1 : 0; saveSettings(); });
 document.getElementById('autoplay').addEventListener('change', e => { autoplay = e.target.checked ? 1 : 0; saveSettings(); });
@@ -715,7 +748,7 @@ const SETTINGS_KEY = 'flatview.settings';
 function saveSettings() {
   try {
     localStorage.setItem(SETTINGS_KEY, JSON.stringify({
-      proj, eye, flip, autoplay, volume: vid.volume, muted: vid.muted
+      proj, stereo, eye, flip, autoplay, volume: vid.volume, muted: vid.muted
     }));
   } catch (e) {}
 }
@@ -725,7 +758,16 @@ function saveSettings() {
   try { s = JSON.parse(localStorage.getItem(SETTINGS_KEY) || '{}'); } catch (e) { return; }
   if (!s || typeof s !== 'object') return;
 
-  if (Number.isInteger(s.proj)) { proj = s.proj; document.getElementById('proj').value = String(proj); }
+  // Migrate the legacy combined enum (0 fisheye-SBS, 1 equirect-SBS, 2 360-mono,
+  // 3 360-SBS) to the split proj (geometry) + stereo (packing) scheme.
+  if (s.stereo === undefined && Number.isInteger(s.proj)) {
+    if (s.proj === 3)      { s.proj = 2; s.stereo = 1; }   // 360 SBS
+    else if (s.proj === 2) { s.proj = 2; s.stereo = 0; }   // 360 mono
+    else                   { s.stereo = 1; }               // fisheye/equirect 180 were SBS
+  }
+
+  if (Number.isInteger(s.proj))   { proj = s.proj;   document.getElementById('proj').value = String(proj); }
+  if (Number.isInteger(s.stereo)) { stereo = s.stereo; document.getElementById('stereo').value = String(stereo); }
   if (Number.isInteger(s.eye))  { eye  = s.eye;  document.getElementById('eye').value  = String(eye); }
   if (typeof s.flip === 'number')     { flip = s.flip ? 1 : 0;     document.getElementById('flip').checked = !!flip; }
   if (typeof s.autoplay === 'number') { autoplay = s.autoplay ? 1 : 0; document.getElementById('autoplay').checked = !!autoplay; }
