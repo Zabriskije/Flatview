@@ -169,6 +169,59 @@
   /* Show the copy (+) cursor only while a file is being dragged over */
   body.drop, body.drop * { cursor: copy !important; }
 
+  /* Floating file-info pill — a twin of the control bar, pinned top-left and
+     sized to its content. Same glass treatment (bg, border, blur, radius,
+     shadow) and the same wake/idle reveal as the bar, so the two appear and
+     hide as a pair. One line: name, then dimensions, then size. Only the name
+     truncates (ellipsis) when space runs short; the meta segments stay put. */
+  #fileinfo {
+    position: fixed;
+    top: var(--edge);
+    left: var(--edge);
+    max-width: calc(100vw - var(--edge) * 2);
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
+    padding: 8px 12px;
+    border-radius: 14px;
+    background: var(--bar-bg);
+    border: 1px solid var(--line);
+    box-shadow: 0 8px 30px rgba(0,0,0,.4);
+    -webkit-backdrop-filter: blur(var(--glass-blur));
+    backdrop-filter: blur(var(--glass-blur));
+    font-size: 13px;
+    opacity: 0;
+    transform: translateY(-8px);
+    pointer-events: none;
+    transition: opacity .25s ease, transform .25s ease;
+  }
+  /* Name carries the focus (--fg); the meta reads as secondary (--dim), the
+     same hierarchy the guide uses (headers bright, body dim). */
+  #fileinfo .fi-name {
+    min-width: 0;            /* allow the flex item to shrink below its content */
+    color: var(--fg);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  #fileinfo .fi-codec,
+  #fileinfo .fi-dim,
+  #fileinfo .fi-size {
+    flex: none;
+    color: var(--dim);
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+  }
+  /* Hide segments before they're populated so they don't leave a stray gap. */
+  #fileinfo span:empty { display: none; }
+
+  /* Shown with the bar once a clip is loaded; kept off the clean unsupported
+     screen and the start screen (no file to describe there). */
+  body.ui:not(.unsupported) #fileinfo {
+    opacity: 1;
+    transform: none;
+  }
+
   /* Floating control bar */
   #bar {
     position: fixed;
@@ -444,6 +497,13 @@
 <body class="no-video">
 <div id="stage">
   <canvas id="gl"></canvas>
+
+  <div id="fileinfo">
+    <span class="fi-name"></span>
+    <span class="fi-codec"></span>
+    <span class="fi-dim"></span>
+    <span class="fi-size"></span>
+  </div>
 
   <div id="empty">
     <div class="guide">
@@ -830,8 +890,111 @@ cv.addEventListener('wheel', e => {
 // Controls
 // ---------------------------------------------------------------------------
 const file     = document.getElementById('file');
+const fiName   = document.querySelector('#fileinfo .fi-name');
+const fiCodec  = document.querySelector('#fileinfo .fi-codec');
+const fiDim    = document.querySelector('#fileinfo .fi-dim');
+const fiSize   = document.querySelector('#fileinfo .fi-size');
 const playBtn  = document.getElementById('play');
 const muteBtn  = document.getElementById('mute');
+
+// Human-readable file size: B / KB / MB / GB / TB, with fewer decimals as the
+// number grows (e.g. 1.42 GB, 734 MB, 512 KB). Empty for an unknown size.
+const fmtSize = b => {
+  if (!isFinite(b) || b <= 0) return '';
+  const u = ['B', 'KB', 'MB', 'GB', 'TB'];
+  let i = 0, n = b;
+  while (n >= 1024 && i < u.length - 1) { n /= 1024; i++; }
+  const d = i === 0 ? 0 : n < 10 ? 2 : n < 100 ? 1 : 0;
+  return n.toFixed(d) + ' ' + u[i];
+};
+
+// ---------------------------------------------------------------------------
+// Video codec (MP4 / MOV only, best-effort, no dependencies)
+// ---------------------------------------------------------------------------
+// The browser never exposes the codec from a <video>, so we read it from the
+// container ourselves. MP4/MOV (ISO-BMFF) is what VR cameras overwhelmingly
+// produce; anything else (WebM, etc.) simply returns null and the field is left
+// off. Cost is negligible regardless of file size: we only ever read box
+// *headers* to navigate, then the small `moov`. The multi-GB `mdat` payload is
+// skipped by arithmetic, never read. The whole thing runs off Blob.slice, so no
+// decoding and no full-file load. We report only the codec family (no profile).
+const VIDEO_FOURCC = {
+  avc1: 'H.264', avc3: 'H.264',
+  hvc1: 'HEVC',  hev1: 'HEVC',
+  av01: 'AV1',
+  vp09: 'VP9',   vp08: 'VP8',
+};
+const fourccAt = (dv, off) => String.fromCharCode(
+  dv.getUint8(off), dv.getUint8(off + 1), dv.getUint8(off + 2), dv.getUint8(off + 3));
+
+// Walk an in-memory `moov` looking for the first video track's sample-entry
+// fourcc. Descends only the container boxes on the path to `stsd`; an audio
+// track's `stsd` (e.g. mp4a) isn't in VIDEO_FOURCC, so it's skipped and the
+// walk continues to the next track.
+function findVideoCodec(dv, start, end) {
+  let off = start;
+  while (off + 8 <= end) {
+    let boxSize = dv.getUint32(off);
+    const type  = fourccAt(dv, off + 4);
+    let hs = 8;
+    if (boxSize === 1) {
+      if (off + 16 > end) break;
+      boxSize = dv.getUint32(off + 8) * 2 ** 32 + dv.getUint32(off + 12);
+      hs = 16;
+    } else if (boxSize === 0) {
+      boxSize = end - off;
+    }
+    if (boxSize < hs || off + boxSize > end) break;
+    if (type === 'stsd') {
+      // content: version+flags(4) + entry_count(4), then sample entry
+      // size(4) + fourcc(4) -> fourcc sits hs+12 into the box.
+      if (off + hs + 16 <= end) {
+        const codec = VIDEO_FOURCC[fourccAt(dv, off + hs + 12)];
+        if (codec) return codec;
+      }
+    } else if (type === 'moov' || type === 'trak' || type === 'mdia' ||
+               type === 'minf' || type === 'stbl') {
+      const found = findVideoCodec(dv, off + hs, off + boxSize);
+      if (found) return found;
+    }
+    off += boxSize;
+  }
+  return null;
+}
+
+// Top-level box scan over the File: find `moov` (front or back), load just that
+// box, parse it. Bails on anything that doesn't open like ISO-BMFF.
+async function detectVideoCodec(f) {
+  try {
+    const size = f.size;
+    let off = 0, first = true;
+    while (off + 8 <= size) {
+      const head = new DataView(await f.slice(off, Math.min(off + 16, size)).arrayBuffer());
+      if (head.byteLength < 8) break;
+      let boxSize = head.getUint32(0);
+      const type  = fourccAt(head, 4);
+      // Guard: the first top-level box of an MP4/MOV is one of these. Anything
+      // else (e.g. WebM's EBML header) means it isn't a container we parse.
+      if (first && !['ftyp', 'moov', 'mdat', 'free', 'skip', 'wide', 'pnot'].includes(type)) return null;
+      first = false;
+      let hs = 8;
+      if (boxSize === 1) {
+        if (head.byteLength < 16) break;
+        boxSize = head.getUint32(8) * 2 ** 32 + head.getUint32(12);
+        hs = 16;
+      } else if (boxSize === 0) {
+        boxSize = size - off;
+      }
+      if (boxSize < hs) break;
+      if (type === 'moov') {
+        const dv = new DataView(await f.slice(off, off + boxSize).arrayBuffer());
+        return findVideoCodec(dv, 0, dv.byteLength);
+      }
+      off += boxSize;
+    }
+  } catch (e) {}
+  return null;
+}
 
 // Keep a toggle button's accessible name (aria-label) and tooltip (title) in
 // sync with its state. The icons are decorative (aria-hidden); the label lives
@@ -883,6 +1046,20 @@ function loadFile(f) {
   if (curURL) URL.revokeObjectURL(curURL);
   curURL = URL.createObjectURL(f);
   haveFrame = false; loaded = true;
+  // Name and size are known straight from the File; dimensions need the
+  // decoder (filled in on `loadedmetadata`), and the codec is parsed from the
+  // container asynchronously below.
+  fiName.textContent  = f.name;
+  fiSize.textContent  = fmtSize(f.size);
+  fiDim.textContent   = '';
+  fiCodec.textContent = '';
+  // Kick off codec detection immediately. It reads only KB, so it usually
+  // resolves before the metadata. The url guard drops a stale result if a newer
+  // file was opened while this was in flight.
+  const codecURL = curURL;
+  detectVideoCodec(f).then(codec => {
+    if (codec && curURL === codecURL) fiCodec.textContent = codec;
+  });
   document.body.classList.remove('no-video');
   document.body.classList.add('loaded');
   // Reset the timeline UI right away; without this the seek bar and time text
@@ -939,6 +1116,9 @@ vid.addEventListener('loadedmetadata', () => {
   // but can't be decoded here, so surface the unsupported notice.
   clearWatchdog();
   loadWatchdog = setTimeout(showUnsupported, 6000);
+  if (vid.videoWidth && vid.videoHeight) {
+    fiDim.textContent = vid.videoWidth + '×' + vid.videoHeight + ' px';
+  }
   if (!autoplay && vid.paused && vid.currentTime === 0) {
     try { vid.currentTime = Math.min(0.0001, vid.duration || 0.0001); } catch (e) {}
   }
