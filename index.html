@@ -543,6 +543,7 @@
       <section class="keys">
         <h2>Keyboard</h2>
         <div class="row"><kbd>Space</kbd><span>Play / pause</span></div>
+        <div class="row"><kbd>← →</kbd><span>Skip 10s back / forward</span></div>
         <div class="row"><kbd>M</kbd><span>Mute / unmute</span></div>
         <div class="row"><kbd>O</kbd><span>Open a video</span></div>
         <div class="row"><kbd>R</kbd><span>Recenter view</span></div>
@@ -1012,6 +1013,14 @@ const settings = document.getElementById('settings');
 function togglePlay() {
   if (!loaded) return;
   vid.paused ? vid.play() : vid.pause();
+}
+
+// Jump forward/back by `secs`, clamped to the clip. The timeupdate handler
+// keeps the seek bar and time label in sync, and wakeUI surfaces the bar.
+function seekBy(secs) {
+  if (!loaded || !vid.duration) return;
+  vid.currentTime = Math.max(0, Math.min(vid.duration, vid.currentTime + secs));
+  wakeUI();
 }
 
 // Load a freshly chosen file, whether picked or dropped. Always starts from a
@@ -1596,6 +1605,8 @@ window.addEventListener('keydown', e => {
   // Play needs a loaded clip; every other shortcut works even on the start
   // screen, matching the bar where only play/seek/time are inert with no video.
   if (e.code === 'Space') { e.preventDefault(); if (loaded) togglePlay(); return; }
+  if (e.code === 'ArrowRight') { e.preventDefault(); if (loaded) seekBy(10);  return; }
+  if (e.code === 'ArrowLeft')  { e.preventDefault(); if (loaded) seekBy(-10); return; }
   if (e.key === 'o' || e.key === 'O') file.click();
   else if (e.key === 'r' || e.key === 'R') recenter();
   else if (e.key === 'm' || e.key === 'M') toggleMute();

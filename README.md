@@ -29,11 +29,12 @@ There's also a neat cheatsheet shown before you load a video, so if you forget s
 
 ### Keyboard shortcuts
 
-| Key     | Action          |
-| ------- | --------------- |
-| `Space` | Play or pause   |
-| `M`     | Mute or unmute  |
-| `O`     | Open a video    |
-| `R`     | Recenter view   |
-| `F`     | Fullscreen      |
-| `S`     | Settings        |
+| Key                       | Action                  |
+| ------------------------- | ----------------------- |
+| <kbd>Space</kbd>          | Play or pause           |
+| <kbd>←</kbd> <kbd>→</kbd> | Skip 10s back / forward |
+| <kbd>M</kbd>              | Mute or unmute          |
+| <kbd>O</kbd>              | Open a video            |
+| <kbd>R</kbd>              | Recenter view           |
+| <kbd>F</kbd>              | Fullscreen              |
+| <kbd>S</kbd>              | Settings                |
