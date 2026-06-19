@@ -398,7 +398,7 @@
     transform: translateX(calc(var(--px, 0px) - 50%));
     width: 160px;
     height: 90px;
-    border-radius: 8px;
+    border-radius: 12px;
     overflow: hidden;
     border: 1px solid var(--line);
     background: #000;
@@ -1239,6 +1239,11 @@ window.addEventListener('pointerup', () => {
 //   3. Single-flight + coalescing: while a seek is in flight, later moves only
 //      update the *target*; on completion we jump straight to the latest one,
 //      skipping every stop flown over in between.
+//   4. Background pre-warm: once a clip loads (preview on), the stops are filled
+//      in on their own, one per idle slice via requestIdleCallback, so the first
+//      hover is already instant. The fill always yields to the cursor (a real
+//      hover/scrub decode jumps the queue) and runs only when the tab is idle,
+//      so it tops up the cache without stealing time from playback.
 // Cached stops draw instantly even mid-seek. The decoded frame is reprojected
 // through the same shader as the main view (its own GL context) using the live
 // orientation, so it always matches what you're looking at.
@@ -1292,6 +1297,8 @@ let pBusy = false;        // a preview seek is in flight
 let pWant = null;         // latest requested bucket (single-flight target)
 let pSeekTo = -1;         // bucket the in-flight seek is decoding
 let pvidReady = false;    // preview video has a decodable frame
+let pWarm = false;        // background pre-warm is walking the stops
+let pCancelWarm = null;   // cancels the pending idle slice, if any
 
 // Adaptive stop count: ~1 every 60s, floored at 20 (short clips stay granular)
 // and capped at 50 (long clips don't decode more than the bar usefully shows).
@@ -1364,28 +1371,109 @@ function pDraw(b) {
   pgl.drawArrays(pgl.TRIANGLES, 0, 3);
 }
 
-function pStartSeek() {
-  if (!pvidReady || pBusy || pWant == null) return;
-  if (pCache.has(pWant)) { pDraw(pWant); return; }
+// Kick off the decode of a single stop. Shared by user seeks and the background
+// pre-warm; the seeked handler caches whatever pSeekTo points at either way.
+// fastSeek snaps to the nearest keyframe instead of decoding forward to the
+// exact time, which is far cheaper on long-GOP VR clips and plenty accurate for
+// a hover thumbnail. It's Safari/Firefox-only, so fall back to currentTime.
+function pSeek(b) {
   pBusy = true;
-  pSeekTo = pWant;
-  try { pvid.currentTime = pBucketTime(pWant); } catch (e) { pBusy = false; }
+  pSeekTo = b;
+  const t = pBucketTime(b);
+  try {
+    if (typeof pvid.fastSeek === 'function') pvid.fastSeek(t);
+    else pvid.currentTime = t;
+  } catch (e) { pBusy = false; }
 }
 
-pvid.addEventListener('loadeddata', () => { pvidReady = true; if (pWant != null) pStartSeek(); });
+// User-priority path: decode the stop the cursor is on, unless it's cached or a
+// seek is already in flight (later moves just update pWant and get chased below).
+function pPump() {
+  if (!pvidReady || pBusy || pWant == null || pCache.has(pWant)) return;
+  pSeek(pWant);
+}
+
+// Coarse-to-fine fill order: ends first, then the middle, then quarters, and so
+// on down the levels. Same total work as a left-to-right scan, but the timeline
+// gets sparse coverage almost immediately, so wherever the cursor lands early a
+// nearby stop is likely already cached. Memoized per stop count (fixed per clip).
+let pOrder = null, pOrderN = 0;
+function pWarmOrder(N) {
+  if (pOrder && pOrderN === N) return pOrder;
+  const order = [], seen = new Set();
+  const push = i => { if (i >= 0 && i < N && !seen.has(i)) { seen.add(i); order.push(i); } };
+  push(0); push(N - 1);
+  let segs = [[0, N - 1]];
+  while (segs.length) {
+    const next = [];
+    for (const [lo, hi] of segs) {
+      if (hi - lo <= 1) continue;
+      const mid = (lo + hi) >> 1;
+      push(mid);
+      next.push([lo, mid], [mid, hi]);
+    }
+    segs = next;
+  }
+  pOrder = order; pOrderN = N;
+  return order;
+}
+
+// First uncached stop in coarse-to-fine order; -1 when every stop is cached.
+function pNextWarm(N) {
+  const order = pWarmOrder(N);
+  for (const b of order) if (!pCache.has(b)) return b;
+  return -1;
+}
+
+// One idle slice of the background fill. Backs off whenever the user is mid-seek
+// (pBusy) or pointing somewhere (pWant) so the cursor always wins; otherwise it
+// decodes the next missing stop and the seeked handler schedules the slice after.
+function pWarmStep() {
+  pCancelWarm = null;
+  if (!pWarm || !pvidReady) return;
+  if (pBusy || pWant != null) { pScheduleWarm(); return; } // yield, retry later
+  const N = pN();
+  if (!N) { pScheduleWarm(); return; }                     // duration not known yet
+  const b = pNextWarm(N);
+  if (b < 0) { pWarm = false; return; }                    // cache full: done
+  pSeek(b);
+}
+
+// Queue the next fill slice for an idle moment. requestIdleCallback keeps it off
+// the playback path; the timeout guarantees progress even on a busy tab.
+function pScheduleWarm() {
+  if (!pWarm || pCancelWarm) return;
+  const go = () => { pCancelWarm = null; pWarmStep(); };
+  if (window.requestIdleCallback) {
+    const id = requestIdleCallback(go, { timeout: 1500 });
+    pCancelWarm = () => cancelIdleCallback(id);
+  } else {
+    const id = setTimeout(go, 200);
+    pCancelWarm = () => clearTimeout(id);
+  }
+}
+
+pvid.addEventListener('loadeddata', () => {
+  pvidReady = true;
+  if (preview) pWarm = true;
+  pPump();          // serve a hover that landed before the decoder was ready
+  pScheduleWarm();  // and start filling the rest of the stops in the background
+});
 pvid.addEventListener('seeked', async () => {
   const b = pSeekTo;
   try {
     const [rw, rh] = pDownscale(pvid.videoWidth, pvid.videoHeight);
-    const bmp = await createImageBitmap(pvid, { resizeWidth: rw, resizeHeight: rh, resizeQuality: 'medium' });
+    const bmp = await createImageBitmap(pvid, { resizeWidth: rw, resizeHeight: rh, resizeQuality: 'low' });
     pCacheSet(b, bmp);
   } catch (e) {}
   pBusy = false;
-  if (pWant == null) return;
   // Draw the stop the cursor is on now if we have it; otherwise chase the
   // latest target, skipping every stop swept over while this decode ran.
-  if (pCache.has(pWant)) pDraw(pWant);
-  else pStartSeek();
+  if (pWant != null) {
+    if (pCache.has(pWant)) pDraw(pWant);
+    else pPump();
+  }
+  pScheduleWarm(); // keep topping up the cache in the background
 });
 
 // Called from the hover/scrub handlers with the cursor fraction along the bar.
@@ -1394,8 +1482,8 @@ function pPreviewAt(frac) {
   const b = pBucketOf(frac);
   if (b < 0) return;
   pWant = b;
-  if (pCache.has(b)) pDraw(b);   // instant — no seek
-  else if (!pBusy) pStartSeek(); // else coalesce into the in-flight seek
+  if (pCache.has(b)) pDraw(b); // instant — no seek
+  else pPump();               // else decode it, or coalesce into the in-flight seek
 }
 
 function pPos(frac) {
@@ -1416,6 +1504,8 @@ function pPreviewReset(url) {
   for (const v of pCache.values()) { try { v.close(); } catch (e) {} }
   pCache.clear();
   pBusy = false; pWant = null; pSeekTo = -1; pvidReady = false;
+  pWarm = false;
+  if (pCancelWarm) { pCancelWarm(); pCancelWarm = null; }
   pHide();
   if (pgl) { pgl.clearColor(0, 0, 0, 1); pgl.clear(pgl.COLOR_BUFFER_BIT); }
   if (url && preview) { pvid.src = url; pvid.load(); }
@@ -1434,9 +1524,13 @@ document.getElementById('thumbs').addEventListener('change', e => {
   preview = e.target.checked ? 1 : 0;
   if (preview) {
     // Spin up the preview decoder now if a clip is open but it wasn't loaded
-    // (feature was off when the clip was opened).
+    // (feature was off when the clip was opened). loadeddata then starts the
+    // background fill; if the decoder is already up, start it here instead.
     if (curURL && !pvid.src) { pvid.src = curURL; pvid.load(); }
+    else if (pvidReady) { pWarm = true; pScheduleWarm(); }
   } else {
+    pWarm = false;                   // stop the background fill
+    if (pCancelWarm) { pCancelWarm(); pCancelWarm = null; }
     pHide();                         // hide immediately if turned off mid-hover
   }
   saveSettings();
