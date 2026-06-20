@@ -222,6 +222,44 @@
     transform: none;
   }
 
+  /* Skip feedback overlay — the same glass pill as the file-info chip and the
+     bar, pinned bottom-center. Flashed for a moment on each ←/→ seek: a single
+     arrow (mirrored for back) and the jump size. It sits at the bottom edge on
+     its own when the bar is hidden, and lifts above the bar when the bar is up
+     so the two never overlap. Its reveal is driven from JS, independent of the
+     bar's own wake/idle cycle. */
+  #skip {
+    position: fixed;
+    left: 50%;
+    bottom: var(--edge);
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 8px 12px;
+    border-radius: 14px;
+    background: var(--bar-bg);
+    border: 1px solid var(--line);
+    box-shadow: 0 8px 30px rgba(0,0,0,.4);
+    -webkit-backdrop-filter: blur(var(--glass-blur));
+    backdrop-filter: blur(var(--glass-blur));
+    color: var(--fg);
+    font-size: 13px;
+    font-variant-numeric: tabular-nums;
+    opacity: 0;
+    transform: translate(-50%, 8px);
+    pointer-events: none;
+    transition: opacity .25s ease, transform .25s ease, bottom .25s ease;
+  }
+  /* The arrow pairs with the smaller text. */
+  #skip svg { width: 16px; height: 16px; display: block; }
+  #skip.back svg { transform: scaleX(-1); }
+
+  /* Lift clear of the bar whenever it's on screen. */
+  body.ui #skip { bottom: calc(var(--edge) * 2 + var(--bar-h)); }
+
+  /* The transient reveal, toggled per seek from JS. */
+  #skip.show { opacity: 1; transform: translate(-50%, 0); }
+
   /* Floating control bar */
   #bar {
     position: fixed;
@@ -503,6 +541,11 @@
     <span class="fi-codec"></span>
     <span class="fi-dim"></span>
     <span class="fi-size"></span>
+  </div>
+
+  <div id="skip">
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M2 5v14c0 .86 1.012 1.318 1.659.753l8-7a1 1 0 0 0 0-1.506l-8-7C3.012 3.682 2 4.141 2 5m11 0v14c0 .86 1.012 1.318 1.659.753l8-7a1 1 0 0 0 0-1.506l-8-7C14.012 3.682 13 4.141 13 5"/></svg>
+    <span class="sk-num">10s</span>
   </div>
 
   <div id="empty">
@@ -1016,11 +1059,26 @@ function togglePlay() {
 }
 
 // Jump forward/back by `secs`, clamped to the clip. The timeupdate handler
-// keeps the seek bar and time label in sync, and wakeUI surfaces the bar.
+// keeps the seek bar and time label in sync; rather than surface the whole bar,
+// we flash a small skip overlay so the gesture reads even on a clean screen.
 function seekBy(secs) {
   if (!loaded || !vid.duration) return;
   vid.currentTime = Math.max(0, Math.min(vid.duration, vid.currentTime + secs));
-  wakeUI();
+  showSkip(secs);
+}
+
+// Flash the skip overlay: arrow points the way (mirrored for back), label
+// shows the jump size. The reveal lives on its own short timer, separate from
+// the bar's wake/idle cycle, and the bar's presence only shifts where it sits.
+const skipEl  = document.getElementById('skip');
+const skipNum = document.querySelector('#skip .sk-num');
+let skipTimer;
+function showSkip(secs) {
+  skipNum.textContent = Math.abs(secs) + 's';
+  skipEl.classList.toggle('back', secs < 0);
+  skipEl.classList.add('show');
+  clearTimeout(skipTimer);
+  skipTimer = setTimeout(() => skipEl.classList.remove('show'), 800);
 }
 
 // Load a freshly chosen file, whether picked or dropped. Always starts from a
