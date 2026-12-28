@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
 
+<!-- Page info -->
 <title>Flatview</title>
 <meta http-equiv="content-type" content="text/html; charset=utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -976,6 +977,14 @@ const VIDEO_FOURCC = {
   av01: 'AV1',
   vp09: 'VP9',   vp08: 'VP8',
 };
+// A common variant of each, to ask the browser whether it plays that codec at all.
+const CODEC_TYPE = {
+  'H.264': 'video/mp4; codecs="avc1.42E01E"',
+  'HEVC':  'video/mp4; codecs="hvc1.1.6.L93.B0"',
+  'AV1':   'video/mp4; codecs="av01.0.04M.08"',
+  'VP9':   'video/mp4; codecs="vp09.00.10.08"',
+  'VP8':   'video/webm; codecs="vp8"',
+};
 const fourccAt = (dv, off) => String.fromCharCode(
   dv.getUint8(off), dv.getUint8(off + 1), dv.getUint8(off + 2), dv.getUint8(off + 3));
 
@@ -1109,6 +1118,19 @@ function showUnsupported() {
   vid.pause();
   haveFrame = false;
   document.body.classList.add('unsupported');
+  syncUnsupported();
+  console.warn('Flatview: the video cannot be played.', vid.error?.message || vid.error?.code || 'No error from the browser.');
+}
+
+// Says why as far as it is known. Called again when the codec is read, which may
+// come after the failure. The browser's own error is for the console only: its
+// wording is technical, and Safari gives none.
+function syncUnsupported() {
+  const codec = fiCodec.textContent;
+  document.querySelector('#unsupported span').textContent =
+    codec && !vid.canPlayType(CODEC_TYPE[codec]) ? `This browser can't play ${codec} video`
+    : !vid.error && vid.readyState >= 1 && !vid.videoWidth ? 'No playable video in this file'
+    : "This file can't be played";
 }
 
 let curURL = null;
@@ -1135,7 +1157,9 @@ function loadFile(f) {
   // file was opened while this was in flight.
   const codecURL = curURL;
   detectVideoCodec(f).then(codec => {
-    if (codec && curURL === codecURL) fiCodec.textContent = codec;
+    if (!codec || curURL !== codecURL) return;
+    fiCodec.textContent = codec;
+    if (document.body.classList.contains('unsupported')) syncUnsupported();
   });
   document.body.classList.remove('no-video');
   document.body.classList.add('loaded');
