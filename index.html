@@ -349,13 +349,22 @@
   body.fs #fs .i-fsexit  { display: block; }
 
   /* Sliders */
+  /* The keyboard's focus ring, one for all: a plain line, as with `auto` each browser
+     picks its own width and distance. The color stays the browser's. */
+  :focus-visible,
+  .range:focus-visible::-webkit-slider-thumb {
+    outline: 2px solid AccentColor;
+    outline: 2px solid -webkit-focus-ring-color;
+  }
+  .range:focus-visible::-moz-range-thumb { outline: 2px solid AccentColor; }
+
   .range {
     -webkit-appearance: none;
     appearance: none;
     height: 4px;
     border-radius: 4px;
     background: var(--track);
-    outline: none;
+    outline: none; /* the focus ring goes around the thumb */
     cursor: default;
   }
   .range::-webkit-slider-thumb {
@@ -373,6 +382,8 @@
     border-radius: 50%;
     background: var(--fg);
   }
+  .range::-webkit-slider-thumb { outline-offset: 2px; }
+  .range::-moz-range-thumb     { outline-offset: 2px; }
 
   #seek, #vol {
     background: linear-gradient(90deg,
@@ -517,21 +528,31 @@
     padding: 5px 28px 5px 10px;
     font: inherit;
     cursor: default;
+    outline-offset: 2px;
   }
   .set-row.check { cursor: default; user-select: none; }
 
-  /* Custom checkbox: SVG as a mask, color from tokens (no baked-in color) */
+  /* Custom checkbox: SVG as a mask, color from tokens (no baked-in color). Drawn
+     inside the box: a mask on the box itself would cut off its focus ring. */
   .set-row input[type=checkbox] {
     appearance: none;
     -webkit-appearance: none;
     width: 18px;
     height: 18px;
+    border: 0;
+    border-radius: 4px;
+    outline-offset: 0; /* the drawing is already 2px in; Chromium would add 2 more */
     cursor: default;
+  }
+  .set-row input[type=checkbox]::before {
+    content: "";
+    display: block;
+    height: 100%;
     background-color: var(--track);
     -webkit-mask: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><path d='M18 19H6c-.55 0-1-.45-1-1V6c0-.55.45-1 1-1h12c.55 0 1 .45 1 1v12c0 .55-.45 1-1 1m1-16H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2'/></svg>") center / contain no-repeat;
     mask: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><path d='M18 19H6c-.55 0-1-.45-1-1V6c0-.55.45-1 1-1h12c.55 0 1 .45 1 1v12c0 .55-.45 1-1 1m1-16H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2'/></svg>") center / contain no-repeat;
   }
-  .set-row input[type=checkbox]:checked {
+  .set-row input[type=checkbox]:checked::before {
     background-color: var(--fg);
     -webkit-mask-image: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><path d='M19 3H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2m-8.29 13.29a.996.996 0 0 1-1.41 0L5.71 12.7a.996.996 0 1 1 1.41-1.41L10 14.17l6.88-6.88a.996.996 0 1 1 1.41 1.41z'/></svg>");
     mask-image: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><path d='M19 3H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2m-8.29 13.29a.996.996 0 0 1-1.41 0L5.71 12.7a.996.996 0 1 1 1.41-1.41L10 14.17l6.88-6.88a.996.996 0 1 1 1.41 1.41z'/></svg>");
@@ -843,45 +864,60 @@ if (!gl) {
   throw new Error('WebGL2 is not available'); // nothing below can run without it
 }
 
-function compile(type, src) {
-  const s = gl.createShader(type);
-  gl.shaderSource(s, src);
-  gl.compileShader(s);
-  if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) console.error(gl.getShaderInfoLog(s));
-  return s;
+// Everything the shader needs in a context, and where its uniforms are. Shared by
+// the main view and the timeline preview, each with a context of its own.
+function setupGL(gl) {
+  const compile = (type, src) => {
+    const s = gl.createShader(type);
+    gl.shaderSource(s, src);
+    gl.compileShader(s);
+    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) console.error(gl.getShaderInfoLog(s));
+    return s;
+  };
+  const prog = gl.createProgram();
+  gl.attachShader(prog, compile(gl.VERTEX_SHADER, VS));
+  gl.attachShader(prog, compile(gl.FRAGMENT_SHADER, FS));
+  gl.linkProgram(prog);
+  gl.useProgram(prog);
+
+  // Full-screen triangle
+  gl.bindVertexArray(gl.createVertexArray());
+  gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
+  const aPos = gl.getAttribLocation(prog, 'aPos');
+  gl.enableVertexAttribArray(aPos);
+  gl.vertexAttribPointer(aPos, 2, gl.FLOAT, false, 0, 0);
+
+  // Video texture
+  gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  // NB: no UNPACK_FLIP_Y_WEBGL. Flipping on upload forces the browser off the
+  // fast (often zero-copy) video->texture path and into a per-frame CPU copy.
+  // We leave the frame as-is and flip vertically in the shader instead.
+
+  const U = {};
+  ['uYaw','uPitch','uHfov','uAspect','uEye','uFlipX','uProj','uStereo','uTex']
+    .forEach(n => U[n] = gl.getUniformLocation(prog, n));
+  gl.uniform1i(U.uTex, 0);
+  gl.viewport(0, 0, gl.canvas.width, gl.canvas.height);
+  return U;
 }
+let U = setupGL(gl);
 
-const prog = gl.createProgram();
-gl.attachShader(prog, compile(gl.VERTEX_SHADER, VS));
-gl.attachShader(prog, compile(gl.FRAGMENT_SHADER, FS));
-gl.linkProgram(prog);
-gl.useProgram(prog);
-
-// Full-screen triangle
-const vao = gl.createVertexArray();
-gl.bindVertexArray(vao);
-const vbo = gl.createBuffer();
-gl.bindBuffer(gl.ARRAY_BUFFER, vbo);
-gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
-const aPos = gl.getAttribLocation(prog, 'aPos');
-gl.enableVertexAttribArray(aPos);
-gl.vertexAttribPointer(aPos, 2, gl.FLOAT, false, 0, 0);
-
-// Video texture
-const tex = gl.createTexture();
-gl.bindTexture(gl.TEXTURE_2D, tex);
-gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
-gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
-gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-// NB: no UNPACK_FLIP_Y_WEBGL. Flipping on upload forces the browser off the
-// fast (often zero-copy) video->texture path and into a per-frame CPU copy.
-// We leave the frame as-is and flip vertically in the shader instead.
-
-const U = {};
-['uYaw','uPitch','uHfov','uAspect','uEye','uFlipX','uProj','uStereo','uTex']
-  .forEach(n => U[n] = gl.getUniformLocation(prog, n));
-gl.uniform1i(U.uTex, 0);
+// The browser may take the GPU back (a phone's app left in the background, a
+// driver reset), and gives it again only if asked to: then all is made anew.
+function onRestored(canvas, again) {
+  canvas.addEventListener('webglcontextlost', e => e.preventDefault());
+  canvas.addEventListener('webglcontextrestored', again);
+}
+onRestored(cv, () => {
+  U = setupGL(gl);
+  haveFrame = false;
+  frameDirty = vid.readyState >= 2; // paused, no new frame would come
+});
 
 // ---------------------------------------------------------------------------
 // View state
@@ -1284,7 +1320,10 @@ function loadFile(f) {
   wakeUI();
 }
 
-file.addEventListener('change', e => loadFile(e.target.files[0]));
+file.addEventListener('change', () => {
+  loadFile(file.files[0]);
+  file.value = ''; // or picking the same file again would not count as a change
+});
 
 // Drag & drop anywhere over the viewport. The copy (+) cursor is shown only
 // while dragging, both via the native dropEffect and the body.drop class.
@@ -1305,6 +1344,25 @@ window.addEventListener('drop', e => {
 playBtn.addEventListener('click', togglePlay);
 vid.addEventListener('play',  () => { playBtn.classList.add('playing');    setBtnLabel(playBtn, 'Pause', 'Pause (Space)'); wakeUI(); });
 vid.addEventListener('pause', () => { playBtn.classList.remove('playing'); setBtnLabel(playBtn, 'Play',  'Play (Space)');  wakeUI(); });
+
+// Keep the screen on while playing: the <video> is hidden, so the browser may not
+// do it by itself. It lets go on its own when the page is hidden.
+let wakeLock = null, wakeAsked = false;
+async function syncWakeLock() {
+  const want = () => !vid.paused && !vid.ended && !vid.error && document.visibilityState === 'visible';
+  if (want() && !wakeLock && !wakeAsked && navigator.wakeLock) {
+    wakeAsked = true;
+    try {
+      const lock = await navigator.wakeLock.request('screen');
+      wakeLock = lock;
+      lock.addEventListener('release', () => { if (wakeLock === lock) wakeLock = null; });
+    } catch (e) {} // refused, on low battery for one: the clip plays anyway
+    wakeAsked = false;
+  }
+  if (wakeLock && !want()) wakeLock.release();
+}
+for (const type of ['play', 'pause', 'ended', 'emptied', 'error']) vid.addEventListener(type, syncWakeLock);
+document.addEventListener('visibilitychange', syncWakeLock);
 
 // A paused, freshly loaded clip can stall at HAVE_METADATA: the browser never
 // decodes a frame until a play or a seek, so the render loop (readyState >= 2)
@@ -1463,40 +1521,13 @@ const seekprev = document.getElementById('seekprev');
 const pvid     = document.getElementById('pvid');
 const pgl = pcanvas.getContext('webgl2', { antialias: false, alpha: false });
 
-let pProg, pVao, pTex, pglReady = false;
-const pU = {};
+let pU, pglReady = false;
 if (pgl) {
-  const pcompile = (type, src) => {
-    const s = pgl.createShader(type);
-    pgl.shaderSource(s, src);
-    pgl.compileShader(s);
-    if (!pgl.getShaderParameter(s, pgl.COMPILE_STATUS)) console.error(pgl.getShaderInfoLog(s));
-    return s;
-  };
-  pProg = pgl.createProgram();
-  pgl.attachShader(pProg, pcompile(pgl.VERTEX_SHADER, VS));
-  pgl.attachShader(pProg, pcompile(pgl.FRAGMENT_SHADER, FS));
-  pgl.linkProgram(pProg);
-  pgl.useProgram(pProg);
-
-  pVao = pgl.createVertexArray();
-  pgl.bindVertexArray(pVao);
-  const pvbo = pgl.createBuffer();
-  pgl.bindBuffer(pgl.ARRAY_BUFFER, pvbo);
-  pgl.bufferData(pgl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), pgl.STATIC_DRAW);
-  const pa = pgl.getAttribLocation(pProg, 'aPos');
-  pgl.enableVertexAttribArray(pa);
-  pgl.vertexAttribPointer(pa, 2, pgl.FLOAT, false, 0, 0);
-
-  pTex = pgl.createTexture();
-  pgl.bindTexture(pgl.TEXTURE_2D, pTex);
-  pgl.texParameteri(pgl.TEXTURE_2D, pgl.TEXTURE_MIN_FILTER, pgl.LINEAR);
-  pgl.texParameteri(pgl.TEXTURE_2D, pgl.TEXTURE_MAG_FILTER, pgl.LINEAR);
-  pgl.texParameteri(pgl.TEXTURE_2D, pgl.TEXTURE_WRAP_S, pgl.CLAMP_TO_EDGE);
-  pgl.texParameteri(pgl.TEXTURE_2D, pgl.TEXTURE_WRAP_T, pgl.CLAMP_TO_EDGE);
-  ['uYaw','uPitch','uHfov','uAspect','uEye','uFlipX','uProj','uStereo','uTex']
-    .forEach(n => pU[n] = pgl.getUniformLocation(pProg, n));
-  pgl.uniform1i(pU.uTex, 0);
+  pU = setupGL(pgl);
+  onRestored(pcanvas, () => {
+    pU = setupGL(pgl);
+    if (pWant != null) pDraw(pWant);
+  });
   pglReady = true;
 }
 
@@ -1566,10 +1597,6 @@ function pDraw(b) {
   if (!bmp) return;
   pCacheTouch(b);
   presize();
-  pgl.useProgram(pProg);
-  pgl.bindVertexArray(pVao);
-  pgl.activeTexture(pgl.TEXTURE0);
-  pgl.bindTexture(pgl.TEXTURE_2D, pTex);
   pgl.texImage2D(pgl.TEXTURE_2D, 0, pgl.RGBA, pgl.RGBA, pgl.UNSIGNED_BYTE, bmp);
   pgl.uniform1f(pU.uYaw, yaw);
   pgl.uniform1f(pU.uPitch, pitch);
@@ -1805,13 +1832,22 @@ document.addEventListener('fullscreenchange', () => {
   setBtnLabel(fsBtn, on ? 'Exit fullscreen' : 'Fullscreen', (on ? 'Exit fullscreen' : 'Fullscreen') + ' (F)');
 });
 
+// Whether the focus was last moved with Tab. Not :focus-visible, which Chromium
+// also turns on for a clicked button as soon as a key is pressed.
+let tabbed = false;
+window.addEventListener('keydown', e => { if (e.key === 'Tab') tabbed = true; }, true);
+window.addEventListener('pointerdown', () => { tabbed = false; }, true);
+
 window.addEventListener('keydown', e => {
   // Leave the browser's and the system's own shortcuts (Cmd+F, Ctrl+S...) alone.
   if (e.metaKey || e.ctrlKey || e.altKey) return;
   // Play needs a loaded clip; every other shortcut works even on the start
   // screen, matching the bar where only play/seek/time are inert with no video.
+  // Space presses the control reached with Tab; after a click it still plays.
+  if (e.code === 'Space' && tabbed && document.activeElement.matches('button, select, [type=checkbox]')) return;
   if (e.code === 'Space') { e.preventDefault(); if (loaded) togglePlay(); return; }
   if (e.code === 'ArrowRight' || e.code === 'ArrowLeft') {
+    if (tabbed && document.activeElement === vol) return; // the slider's own arrows
     e.preventDefault();
     // Held down, the key repeats as fast as the system says: too fast to stop in time.
     const since = e.timeStamp - skipKeyAt;
@@ -1829,7 +1865,7 @@ window.addEventListener('keydown', e => {
 });
 
 // ---------------------------------------------------------------------------
-// Auto-hide control bar: show on mouse activity, hide when idle while playing.
+// Auto-hide control bar: show on mouse or keyboard activity in it, hide when idle while playing.
 // Stays visible while paused, while hovering the bar, or with settings open.
 // ---------------------------------------------------------------------------
 let idleTimer;
@@ -1848,6 +1884,8 @@ function wakeUI() {
 
 window.addEventListener('mousemove', wakeUI);
 window.addEventListener('pointerdown', wakeUI);
+barEl.addEventListener('focusin', wakeUI); // Tab
+vol.addEventListener('input', wakeUI);     // the arrows on the volume
 barEl.addEventListener('pointerenter', () => { barHover = true; });
 barEl.addEventListener('pointerleave', () => { barHover = false; wakeUI(); });
 settings.addEventListener('toggle', wakeUI);
