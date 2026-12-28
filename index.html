@@ -230,16 +230,15 @@
     transform: none;
   }
 
-  /* Skip feedback overlay — the same glass pill as the file-info chip and the
-     bar, pinned bottom-center. Flashed for a moment on each ←/→ seek: a single
-     arrow (mirrored for back) and the jump size. It sits at the bottom edge on
-     its own when the bar is hidden, and lifts above the bar when the bar is up
-     so the two never overlap. Its reveal is driven from JS, independent of the
-     bar's own wake/idle cycle. */
+  /* Skip feedback overlay: the same glass pill as the file-info chip and the
+     bar, halfway up on the side the skip goes to. Flashed for a moment on each
+     skip: a single arrow (mirrored for back) and how far the skips in a row have
+     gone. Its reveal is driven from JS, independent of the bar's wake/idle cycle. */
   #skip {
     position: fixed;
-    left: 50%;
-    bottom: var(--edge);
+    /* The middle of the side third a double tap acts on. */
+    left: calc(500% / 6);
+    top: 50%;
     display: flex;
     align-items: center;
     gap: 6px;
@@ -254,19 +253,17 @@
     font-size: 13px;
     font-variant-numeric: tabular-nums;
     opacity: 0;
-    transform: translate(-50%, 8px);
+    transform: translate(-50%, calc(-50% + 8px));
     pointer-events: none;
-    transition: opacity .25s ease, transform .25s ease, bottom .25s ease;
+    transition: opacity .25s ease, transform .25s ease;
   }
   /* The arrow pairs with the smaller text. */
   #skip svg { width: 16px; height: 16px; display: block; }
+  #skip.back { left: calc(100% / 6); }
   #skip.back svg { transform: scaleX(-1); }
 
-  /* Lift clear of the bar whenever it's on screen. */
-  body.ui #skip { bottom: calc(var(--edge) * 2 + var(--bar-h)); }
-
   /* The transient reveal, toggled per seek from JS. */
-  #skip.show { opacity: 1; transform: translate(-50%, 0); }
+  #skip.show { opacity: 1; transform: translate(-50%, -50%); }
 
   /* Floating control bar */
   #bar {
@@ -1167,23 +1164,32 @@ function togglePlay() {
   vid.paused ? vid.play() : vid.pause();
 }
 
-// Jump forward/back by `secs`, clamped to the clip. The timeupdate handler
-// keeps the seek bar and time label in sync; rather than surface the whole bar,
-// we flash a small skip overlay so the gesture reads even on a clean screen.
+// Jump forward/back by `secs`, clamped to the clip. The seek bar
+// and time label move at once: timeupdate waits for the frame, so it falls behind
+// when the key is held. Rather than surface the whole bar, we flash a small skip overlay so the gesture reads even on a clean screen.
 function seekBy(secs) {
   if (!loaded || !vid.duration) return;
-  vid.currentTime = Math.max(0, Math.min(vid.duration, vid.currentTime + secs));
-  showSkip(secs);
+  const from = vid.currentTime;
+  const to = Math.max(0, Math.min(vid.duration, from + secs));
+  vid.currentTime = to;
+  syncSeek();
+  showSkip(to - from);
 }
 
-// Flash the skip overlay: arrow points the way (mirrored for back), label
-// shows the jump size. The reveal lives on its own short timer, separate from
-// the bar's wake/idle cycle, and the bar's presence only shifts where it sits.
+// Flash the skip overlay: arrow and side point the way, label adds up the skips
+// made the same way while it is still on screen. It counts the time really
+// skipped, so it stops at either end of the clip. The reveal lives on its own
+// short timer, separate from the bar's wake/idle cycle.
 const skipEl  = document.getElementById('skip');
 const skipNum = document.querySelector('#skip .sk-num');
-let skipTimer;
+let skipTimer, skipTotal = 0;
+const HELD_SKIP = 125; // ms between skips while the key is held
+let skipKeyAt = 0;
 function showSkip(secs) {
-  skipNum.textContent = Math.abs(secs) + 's';
+  if (Math.abs(secs) < 0.5) return;
+  const more = skipEl.classList.contains('show') && skipTotal * secs > 0;
+  skipTotal = more ? skipTotal + secs : secs;
+  skipNum.textContent = Math.round(Math.abs(skipTotal)) + 's';
   skipEl.classList.toggle('back', secs < 0);
   skipEl.classList.add('show');
   clearTimeout(skipTimer);
@@ -1358,13 +1364,15 @@ const fmt = s => {
   return (long ? Math.floor(m / 60) + ':' + pad(m % 60) : m) + ':' + pad(s % 60);
 };
 
-vid.addEventListener('timeupdate', () => {
+// Thumb, fill and time label, all from the clip's own position.
+function syncSeek() {
   if (!vid.duration) return;
   const p = vid.currentTime / vid.duration;
   seek.value = p;
   seek.style.setProperty('--p', (p * 100).toFixed(2));
   timeEl.textContent = fmt(vid.currentTime) + ' / ' + fmt(vid.duration);
-});
+}
+for (const type of ['timeupdate', 'seeked', 'ended']) vid.addEventListener(type, syncSeek);
 seek.addEventListener('input', () => {
   if (vid.duration) vid.currentTime = seek.value * vid.duration;
   seek.style.setProperty('--p', (seek.value * 100).toFixed(2));
@@ -1803,8 +1811,16 @@ window.addEventListener('keydown', e => {
   // Play needs a loaded clip; every other shortcut works even on the start
   // screen, matching the bar where only play/seek/time are inert with no video.
   if (e.code === 'Space') { e.preventDefault(); if (loaded) togglePlay(); return; }
-  if (e.code === 'ArrowRight') { e.preventDefault(); if (loaded) seekBy(10);  return; }
-  if (e.code === 'ArrowLeft')  { e.preventDefault(); if (loaded) seekBy(-10); return; }
+  if (e.code === 'ArrowRight' || e.code === 'ArrowLeft') {
+    e.preventDefault();
+    // Held down, the key repeats as fast as the system says: too fast to stop in time.
+    const since = e.timeStamp - skipKeyAt;
+    if (e.repeat && since < HELD_SKIP) return;
+    // Carry the excess over, or the key's own rhythm would slow the pace.
+    skipKeyAt = e.timeStamp - (e.repeat ? since % HELD_SKIP : 0);
+    seekBy(e.code === 'ArrowRight' ? 10 : -10);
+    return;
+  }
   if (e.key === 'o' || e.key === 'O') file.click();
   else if (e.key === 'r' || e.key === 'R') recenter();
   else if (e.key === 'm' || e.key === 'M') toggleMute();
