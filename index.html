@@ -109,6 +109,10 @@
   #unsupported svg { flex: none; }
   #unsupported span { font-size: 14px; }
 
+  /* Without WebGL2 nothing can play: only the notice stays. */
+  body.no-webgl #empty,
+  body.no-webgl #bar { display: none; }
+
   .guide {
     display: flex;
     flex-direction: column;
@@ -774,8 +778,9 @@ const cv = document.getElementById('gl');
 // so a multisampled backbuffer would only cost bandwidth. Prefer the discrete GPU.
 const gl = cv.getContext('webgl2', { antialias: false, alpha: false, powerPreference: 'high-performance' });
 if (!gl) {
-  document.getElementById('empty').innerHTML =
-    '<span>WebGL2 is not available in this browser.</span>';
+  document.querySelector('#unsupported span').textContent = 'WebGL2 is not available in this browser';
+  document.body.classList.add('unsupported', 'no-webgl', 'ready');
+  throw new Error('WebGL2 is not available'); // nothing below can run without it
 }
 
 function compile(type, src) {
