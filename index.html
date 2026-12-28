@@ -757,8 +757,8 @@ void main() {
   // Stereo packing: pick the selected eye's half of the frame.
   if (uStereo == 1) {               // side-by-side (left | right)
     uv.x = uv.x * 0.5 + (uEye > 0.5 ? 0.5 : 0.0);
-  } else if (uStereo == 2) {        // over-under (top / bottom)
-    uv.y = uv.y * 0.5 + (uEye > 0.5 ? 0.5 : 0.0);
+  } else if (uStereo == 2) {        // over-under (left on top; uv.y still points up here)
+    uv.y = uv.y * 0.5 + (uEye > 0.5 ? 0.0 : 0.5);
   }
 
   if (!valid) { frag = vec4(0.0, 0.0, 0.0, 1.0); return; }
