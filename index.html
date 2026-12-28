@@ -79,6 +79,8 @@
   body.ready #stage { opacity: 1; }
 
   canvas { display: block; width: 100%; height: 100%; }
+  /* Fingers on the video are ours: look, zoom, skip. */
+  #gl { touch-action: none; }
 
   /* Empty state — startup guide */
   #empty {
@@ -322,6 +324,7 @@
     cursor: default;
     transition: background .15s, transform .05s;
   }
+  .ic[hidden] { display: none; }
   .ic:active { transform: scale(.9); }
   .ic svg { width: 20px; height: 20px; display: block; }
 
@@ -536,6 +539,45 @@
     -webkit-mask-image: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><path d='M19 3H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2m-8.29 13.29a.996.996 0 0 1-1.41 0L5.71 12.7a.996.996 0 1 1 1.41-1.41L10 14.17l6.88-6.88a.996.996 0 1 1 1.41 1.41z'/></svg>");
     mask-image: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><path d='M19 3H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2m-8.29 13.29a.996.996 0 0 1-1.41 0L5.71 12.7a.996.996 0 1 1 1.41-1.41L10 14.17l6.88-6.88a.996.996 0 1 1 1.41 1.41z'/></svg>");
   }
+
+  /* Narrow window: the timeline and its time get a row of their own, in line with
+     the drawings of the icons below. Those stay where they are on a single row. */
+  @media (max-width: 600px) {
+    :root { --bar-h: 88px; }
+    #bar { flex-wrap: wrap; align-content: end; row-gap: 4px; padding-bottom: 8px; }
+    #bar::before { content: ""; order: 1; flex: 0 0 100%; }
+    #seekwrap { flex-basis: 50%; height: 28px; margin-left: 12px; }
+    #time { min-width: 0; padding-right: 10px; }
+    #play, #volwrap, .ic-group { order: 2; }
+    #volwrap { margin-left: auto; }
+  }
+
+  /* Used with fingers: the guide says so, the device has its own volume keys, and
+     the timeline is easier to grab. */
+  .guide .row.touch { display: none; }
+  @media (hover: none) and (pointer: coarse) {
+    body { touch-action: manipulation; }
+    .guide .row.touch { display: grid; }
+    .guide .row.mouse,
+    .guide .keys,
+    #vol { display: none; }
+    #volwrap { margin-right: calc(var(--bar-gap) * -1); }
+    /* Taller to the touch, drawn as thin as before: its two round ends, then the rest. */
+    #seek {
+      height: 28px;
+      border-radius: 0;
+      background:
+        radial-gradient(circle at 100% 50%, var(--acc) 2px, transparent 2px) left / 2px 4px no-repeat,
+        radial-gradient(circle at 0 50%, var(--track) 2px, transparent 2px) right / 2px 4px no-repeat,
+        linear-gradient(90deg,
+          var(--acc) calc(var(--p, 0) * 1%),
+          var(--track) calc(var(--p, 0) * 1%)) center / calc(100% - 4px) 4px no-repeat;
+    }
+    #seek::-webkit-slider-runnable-track { height: 28px; }
+    #seek::-webkit-slider-thumb { margin-top: calc((28px - var(--thumb)) / 2); }
+    /* iOS zooms the page into a field with smaller text. */
+    .set-row select { font-size: 16px; }
+  }
 </style>
 </head>
 <body class="no-video">
@@ -563,9 +605,13 @@
 
       <section>
         <h2>Open a video</h2>
-        <div class="row">
+        <div class="row mouse">
           <svg class="gi" viewBox="0 0 24 24" fill="currentColor"><g><path d="m12 2l.117.007a1 1 0 0 1 .876.876L13 3v4l.005.15a2 2 0 0 0 1.838 1.844L15 9h4l.117.007a1 1 0 0 1 .876.876L20 10v9a3 3 0 0 1-2.824 2.995L17 22H7a3 3 0 0 1-2.995-2.824L4 19V5a3 3 0 0 1 2.824-2.995L7 2zm0 9l-.09.004l-.058.007l-.118.025l-.105.035l-.113.054l-.111.071a1 1 0 0 0-.112.097l-2.5 2.5a1 1 0 0 0 0 1.414l.094.083a1 1 0 0 0 1.32-.083l.793-.793V18a1 1 0 0 0 2 0v-3.585l.793.792a1 1 0 0 0 1.414-1.414l-2.5-2.5l-.082-.073l-.104-.074l-.098-.052l-.11-.044l-.112-.03l-.126-.017z"/><path d="M19 7h-4l-.001-4.001z"/></g></svg>
           <span>Click the icon in the bar below,<br>or drop the file in this window</span>
+        </div>
+        <div class="row touch">
+          <svg class="gi" viewBox="0 0 24 24" fill="currentColor"><g><path d="m12 2l.117.007a1 1 0 0 1 .876.876L13 3v4l.005.15a2 2 0 0 0 1.838 1.844L15 9h4l.117.007a1 1 0 0 1 .876.876L20 10v9a3 3 0 0 1-2.824 2.995L17 22H7a3 3 0 0 1-2.995-2.824L4 19V5a3 3 0 0 1 2.824-2.995L7 2zm0 9l-.09.004l-.058.007l-.118.025l-.105.035l-.113.054l-.111.071a1 1 0 0 0-.112.097l-2.5 2.5a1 1 0 0 0 0 1.414l.094.083a1 1 0 0 0 1.32-.083l.793-.793V18a1 1 0 0 0 2 0v-3.585l.793.792a1 1 0 0 0 1.414-1.414l-2.5-2.5l-.082-.073l-.104-.074l-.098-.052l-.11-.044l-.112-.03l-.126-.017z"/><path d="M19 7h-4l-.001-4.001z"/></g></svg>
+          <span>Tap the icon in the bar below</span>
         </div>
       </section>
 
@@ -575,17 +621,29 @@
           <svg class="gi" viewBox="0 0 24 24" fill="currentColor"><path d="M11 13H5.875l1.1 1.075q.3.3.3.725t-.3.725t-.725.3t-.725-.3L2.7 12.7q-.15-.15-.213-.325T2.426 12t.063-.375t.212-.325l2.825-2.825q.3-.3.713-.3t.712.3t.3.713t-.3.712L5.85 11H11V5.85L9.875 6.975q-.3.3-.7.288t-.7-.313t-.3-.712t.3-.713L11.3 2.7q.15-.15.325-.213T12 2.425t.375.062t.325.213l2.85 2.85q.3.3.3.7t-.3.7t-.713.3t-.712-.3L13 5.85V11h5.125l-1.1-1.075q-.3-.3-.3-.725t.3-.725t.725-.3t.725.3L21.3 11.3q.15.15.213.325t.062.375t-.062.375t-.213.325l-2.85 2.85q-.3.3-.7.288t-.7-.313t-.3-.712t.3-.713l1.1-1.1H13v5.125l1.075-1.1q.3-.3.725-.3t.725.3t.3.725t-.3.725L12.7 21.3q-.15.15-.325.213t-.375.062t-.375-.062t-.325-.213l-2.85-2.85q-.3-.3-.287-.712t.312-.713t.713-.3t.712.3L11 18.15z"/></svg>
           <span>Drag the video to look around</span>
         </div>
-        <div class="row">
+        <div class="row mouse">
           <svg class="gi" viewBox="0 0 256 256" fill="currentColor"><path fill="currentColor" d="M144 16h-32a64.07 64.07 0 0 0-64 64v96a64.07 64.07 0 0 0 64 64h32a64.07 64.07 0 0 0 64-64V80a64.07 64.07 0 0 0-64-64m2.34 146.34a8 8 0 0 1 11.32 11.32l-24 24a8 8 0 0 1-11.32 0l-24-24a8 8 0 0 1 11.32-11.32L120 172.69V83.31l-10.34 10.35a8 8 0 0 1-11.32-11.32l24-24a8 8 0 0 1 11.32 0l24 24a8 8 0 0 1-11.32 11.32L136 83.31v89.38Z"/></svg>
           <span>Scroll to zoom in and out</span>
+        </div>
+        <div class="row touch">
+          <svg class="gi" viewBox="0 0 24 24" fill="currentColor"><path d="M9.5 3.55L3.55 9.5h1.7q.325 0 .538.213T6 10.25t-.213.538T5.25 11H2q-.425 0-.712-.288T1 10V6.75q0-.325.213-.537T1.75 6t.538.213t.212.537v1.7L8.45 2.5h-1.7q-.325 0-.538-.213T6 1.75t.213-.537T6.75 1H10q.425 0 .713.288T11 2v3.25q0 .325-.213.538T10.25 6t-.537-.213T9.5 5.25zM14.825 23q-.6 0-1.15-.225t-.975-.65L8.3 17.7q-.3-.3-.275-.737t.325-.738q.4-.4.938-.538t1.062.013l1.65.475V8q0-.425.288-.712T13 7t.713.288T14 8v7h1v-3q0-.425.288-.712T16 11t.713.288T17 12v3h1v-2q0-.425.288-.712T19 12t.713.288T20 13v2h1q0-.425.288-.712T22 14t.713.288T23 15v4q0 1.65-1.175 2.825T19 23z"/></svg>
+          <span>Pinch to zoom in and out</span>
         </div>
       </section>
 
       <section>
         <h2>Playback</h2>
-        <div class="row">
+        <div class="row mouse">
           <svg class="gi" viewBox="0 0 24 24" fill="currentColor"><path d="M12 8q-1.65 0-2.825 1.175T8 12q0 1.125.563 2.075t1.562 1.475q.4.2.563.587t-.013.788q-.175.35-.525.525t-.7 0q-1.575-.75-2.512-2.225T6 12q0-2.5 1.75-4.25T12 6q1.775 0 3.263.938T17.475 9.5q.15.35-.012.7t-.513.5q-.4.175-.8 0t-.6-.575q-.525-1-1.475-1.562T12 8m0-4Q8.65 4 6.325 6.325T4 12q0 3.15 2.075 5.4t5.2 2.55q.425.05.737.375t.288.75t-.313.7t-.712.25q-1.95-.125-3.638-.975t-2.95-2.213t-1.975-3.125T2 12q0-2.075.788-3.9t2.137-3.175T8.1 2.788T12 2q3.925 0 6.838 2.675t3.187 6.6q.05.4-.237.688t-.713.312t-.762-.275t-.388-.725q-.375-3-2.612-5.137T12 4m7.55 17.5l-3.3-3.275l-.75 2.275q-.125.35-.475.338t-.475-.363L12.275 12.9q-.1-.275.125-.5t.5-.125l7.575 2.275q.35.125.363.475t-.338.475l-2.275.75l3.3 3.3q.425.425.425.975t-.425.975t-.987.425t-.988-.425"/></svg>
           <span>Click the video to play / pause</span>
+        </div>
+        <div class="row touch">
+          <svg class="gi" viewBox="0 0 24 24" fill="currentColor"><path d="M10.475 22q-.7 0-1.312-.3t-1.038-.85L3.1 14.475q-.2-.225-.175-.537t.225-.513q.5-.525 1.2-.625t1.3.275L7.5 14.2V6q0-.425.288-.712T8.5 5t.725.288t.3.712v5H17q1.25 0 2.125.875T20 14v4q0 1.65-1.175 2.825T16 22zm1.5-13q-.425 0-.712-.288T10.975 8q0-.05.125-.5q.2-.35.3-.712T11.5 6q0-1.25-.875-2.125T8.5 3t-2.125.875T5.5 6q0 .425.1.788t.3.712q.075.125.1.25t.025.25q0 .425-.275.713T5.05 9q-.275 0-.512-.15t-.363-.375q-.325-.55-.5-1.175T3.5 6q0-2.075 1.463-3.537T8.5 1t3.538 1.463T13.5 6q0 .675-.175 1.3t-.5 1.175q-.125.225-.35.375t-.5.15"/></svg>
+          <span>Tap the video to play / pause</span>
+        </div>
+        <div class="row touch">
+          <svg class="gi" viewBox="0 0 24 24" fill="currentColor"><path d="M15.95 9q-.425 0-.7-.288T14.975 8q0-.1.125-.5q.2-.35.3-.725T15.5 6q0-.5-.137-.987t-.488-.863q-.15-.175-.25-.387t-.1-.438q0-.375.263-.65t.637-.275q.325 0 .588.163t.462.412q.55.625.788 1.413T17.5 6q0 .65-.162 1.288T16.824 8.5q-.125.225-.363.363T15.95 9m-5.475 13q-.7 0-1.312-.3t-1.038-.85L3.1 14.475q-.2-.225-.175-.537t.225-.513q.5-.525 1.2-.625t1.3.275L7.5 14.2V6q0-.425.288-.712T8.5 5t.725.288t.3.712v5H17q1.25 0 2.125.875T20 14v4q0 1.65-1.175 2.825T16 22zm1.5-13q-.425 0-.712-.288T10.975 8q0-.05.125-.5q.2-.35.3-.712T11.5 6q0-1.25-.875-2.125T8.5 3t-2.125.875T5.5 6q0 .425.1.788t.3.712q.075.125.1.25t.025.25q0 .425-.275.713T5.05 9q-.275 0-.512-.15t-.363-.375q-.325-.55-.5-1.175T3.5 6q0-2.075 1.463-3.537T8.5 1t3.538 1.463T13.5 6q0 .675-.175 1.3t-.5 1.175q-.125.225-.35.375t-.5.15"/></svg>
+          <span>Double tap the sides to skip 10s</span>
         </div>
       </section>
 
@@ -908,36 +966,69 @@ addEventListener('load', () =>
     requestAnimationFrame(() => document.body.classList.add('ready'))));
 
 // ---------------------------------------------------------------------------
-// Mouse: look (drag), zoom (wheel), click (open / play-pause)
+// Look (drag), zoom (wheel, pinch), play / pause (click, tap), skip (double tap)
 // ---------------------------------------------------------------------------
-let dragging = false, moved = false, sx = 0, sy = 0, lx = 0, ly = 0;
+const pointers = new Map(); // pressed pointers, by id, where they were last
+let moved = false, sx = 0, sy = 0, pinchDist = 0;
+
+function zoom(factor) {
+  hfov = Math.max(HFOV_MIN, Math.min(HFOV_MAX, hfov * factor));
+}
+function fingersApart() {
+  const [a, b] = pointers.values();
+  return Math.hypot(a.x - b.x, a.y - b.y) || 1;
+}
 
 cv.addEventListener('pointerdown', e => {
-  dragging = true; moved = false;
-  sx = lx = e.clientX; sy = ly = e.clientY;
+  pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
   cv.setPointerCapture(e.pointerId);
+  if (pointers.size === 1) { moved = false; sx = e.clientX; sy = e.clientY; }
+  else { moved = true; pinchDist = fingersApart(); } // more fingers are never a tap
 });
 
 cv.addEventListener('pointermove', e => {
-  if (!dragging) return;
+  const last = pointers.get(e.pointerId);
+  if (!last) return;
+  const dx = e.clientX - last.x, dy = e.clientY - last.y;
+  last.x = e.clientX; last.y = e.clientY;
+  if (pointers.size > 1) {
+    const dist = fingersApart();
+    zoom(pinchDist / dist);
+    pinchDist = dist;
+    return;
+  }
   if (Math.abs(e.clientX - sx) + Math.abs(e.clientY - sy) > 6) moved = true;
   const k = hfov / cv.clientHeight;
-  yaw   -= (e.clientX - lx) * k;
-  pitch -= (e.clientY - ly) * k;
-  pitch  = Math.max(-1.55, Math.min(1.55, pitch));
-  lx = e.clientX; ly = e.clientY;
+  yaw   -= dx * k;
+  pitch  = Math.max(-1.55, Math.min(1.55, pitch - dy * k));
 });
 
-cv.addEventListener('pointerup', () => {
-  dragging = false;
-  if (moved) return;
-  if (loaded) togglePlay();
-});
+function release(e) {
+  if (!pointers.delete(e.pointerId)) return;
+  if (pointers.size > 1) pinchDist = fingersApart();
+  else if (!pointers.size && !moved && e.type === 'pointerup') tap(e);
+}
+cv.addEventListener('pointerup', release);
+cv.addEventListener('pointercancel', release);
+
+// A finger on a side third waits to see whether a second tap follows: two skip,
+// and each quick one after them skips again. The middle and the mouse act at once.
+const DOUBLE_TAP = 300;
+let tapTimer, tapSide = 0, tapAt = 0;
+function tap(e) {
+  clearTimeout(tapTimer);
+  const x = e.clientX / cv.clientWidth;
+  const side = e.pointerType !== 'touch' ? 0 : x < 1 / 3 ? -1 : x > 2 / 3 ? 1 : 0;
+  const again = side && side === tapSide && e.timeStamp - tapAt < DOUBLE_TAP;
+  tapSide = side; tapAt = e.timeStamp;
+  if (!side) togglePlay();
+  else if (again) seekBy(side * 10);
+  else tapTimer = setTimeout(togglePlay, DOUBLE_TAP);
+}
 
 cv.addEventListener('wheel', e => {
   e.preventDefault();
-  hfov *= Math.exp(e.deltaY * 0.0012);
-  hfov  = Math.max(HFOV_MIN, Math.min(HFOV_MAX, hfov));
+  zoom(Math.exp(e.deltaY * 0.0012));
 }, { passive: false });
 
 // ---------------------------------------------------------------------------
@@ -1327,11 +1418,13 @@ seek.addEventListener('pointerdown', () => {
   seektipAt(+seek.value);
   pShow(); pPos(+seek.value); pPreviewAt(+seek.value);
 });
-window.addEventListener('pointerup', () => {
+function endSeek() {
   if (!seeking) return;
   seeking = false;
   if (!hovering) { seektip.classList.remove('show'); pHide(); }
-});
+}
+window.addEventListener('pointerup', endSeek);
+window.addEventListener('pointercancel', endSeek);
 
 // ---------------------------------------------------------------------------
 // Timeline frame preview (lazy, bucketed, reprojected)
@@ -1691,10 +1784,12 @@ function saveSettings() {
 
 // Fullscreen
 function toggleFullscreen() {
+  if (!document.fullscreenEnabled) return;
   if (document.fullscreenElement) document.exitFullscreen();
   else document.documentElement.requestFullscreen();
 }
 const fsBtn = document.getElementById('fs');
+fsBtn.hidden = !document.fullscreenEnabled; // Safari on iPhone: only a bare <video> can
 fsBtn.addEventListener('click', toggleFullscreen);
 document.addEventListener('fullscreenchange', () => {
   const on = !!document.fullscreenElement;
