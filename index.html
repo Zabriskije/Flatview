@@ -1660,6 +1660,8 @@ document.addEventListener('fullscreenchange', () => {
 });
 
 window.addEventListener('keydown', e => {
+  // Leave the browser's and the system's own shortcuts (Cmd+F, Ctrl+S...) alone.
+  if (e.metaKey || e.ctrlKey || e.altKey) return;
   // Play needs a loaded clip; every other shortcut works even on the start
   // screen, matching the bar where only play/seek/time are inert with no video.
   if (e.code === 'Space') { e.preventDefault(); if (loaded) togglePlay(); return; }
